@@ -26,6 +26,8 @@ import { StudioRole } from '../../types/access';
 import { CineCoreProject, ProjectFormat } from '../../types/cinecore';
 import { ROLE_LIST, ROLE_META } from '../../utils/rbac';
 import { formatEighths, getSceneEighths } from '../../utils/screenplay';
+import { captureInviteCodeFromHash, consumePendingInviteCode } from '../../utils/uiSession';
+import { NotificationBell } from '../common/NotificationBell';
 import { Badge, Button, Card, Field, Input, Modal, Select, Textarea } from '../common/ui';
 
 const FORMAT_OPTIONS: Array<{
@@ -85,8 +87,9 @@ export function ProjectsHubView() {
   const [formatFilter, setFormatFilter] = useState<'all' | ProjectFormat>('all');
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
-  const [joinOpen, setJoinOpen] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
+  const [initialInvite] = useState(() => captureInviteCodeFromHash() || consumePendingInviteCode() || '');
+  const [joinOpen, setJoinOpen] = useState(() => Boolean(initialInvite));
+  const [joinCode, setJoinCode] = useState(() => initialInvite);
   const [joinRole, setJoinRole] = useState<StudioRole>(activeRole === 'director' ? 'ad_chief' : activeRole);
   const [joinNote, setJoinNote] = useState('');
   const [joining, setJoining] = useState(false);
@@ -200,6 +203,7 @@ export function ProjectsHubView() {
               Saved
             </Badge>
           )}
+          <NotificationBell />
           <button
             type="button"
             onClick={() => setActivePage('settings')}

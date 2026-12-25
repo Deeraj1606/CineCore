@@ -35,6 +35,7 @@ const DEDUPE_READ_ACTIONS = new Set([
   'list_opportunities',
   'list_my_applications',
   'list_opportunity_applicants',
+  'list_notifications',
 ]);
 const inFlightReads = new Map<string, Promise<unknown>>();
 

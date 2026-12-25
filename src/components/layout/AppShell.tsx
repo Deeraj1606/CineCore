@@ -50,6 +50,7 @@ import { computeProjectAnalytics } from '../../utils/analytics';
 import { formatMoney } from '../../utils/id';
 import { ROLE_META, canAccessHub, canAccessPage } from '../../utils/rbac';
 import { formatEighths, getSceneEighths } from '../../utils/screenplay';
+import { NotificationBell } from '../common/NotificationBell';
 import { Button, Input, Modal, ProgressBar } from '../common/ui';
 
 type WorkspaceId = 'write' | 'chars' | 'insights' | 'produce' | 'shoot';
@@ -907,7 +908,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <FolderOpen className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
                 <div className="text-left min-w-0">
-                  <div className="text-[12.5px] font-bold tracking-tight text-[var(--ink-primary)] truncate max-w-[160px] sm:max-w-[240px]">
+                  <div className="text-[12.5px] font-bold tracking-tight text-[var(--ink-primary)] truncate max-w-[115px] sm:max-w-[200px] lg:max-w-[260px]">
                     {project.meta.title}
                   </div>
                   <div className="text-[10px] text-[var(--ink-muted)] truncate hidden sm:block">
@@ -977,10 +978,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            {/* Center: Spotlight Search Bar */}
+            {/* Center: Spotlight Search Bar (md+ only; smaller viewports use the Search icon button) */}
             <button
               onClick={() => setCommandPaletteOpen(true)}
-              className="hidden sm:flex items-center justify-between gap-3 flex-1 max-w-xs px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-[var(--border-strong)] text-xs text-[var(--ink-muted)] transition-colors cursor-pointer"
+              className="hidden md:flex items-center justify-between gap-3 flex-1 max-w-xs px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-[var(--border-strong)] text-xs text-[var(--ink-muted)] transition-colors cursor-pointer min-w-0"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="w-3.5 h-3.5 shrink-0" />
@@ -992,7 +993,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
 
             {/* Right: Controls */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {isPreviewingRole ? (
                 <button
                   type="button"
@@ -1000,7 +1001,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setActiveProjectRole('director');
                     setActivePage('access');
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono-ui font-bold uppercase tracking-wider text-white cursor-pointer hover:opacity-90 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-mono-ui font-bold uppercase tracking-wider text-white cursor-pointer hover:opacity-90 whitespace-nowrap"
                   style={{ backgroundColor: roleMeta.accent }}
                   title="Exit role preview and return to Director 100%"
                 >
@@ -1033,10 +1034,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
                 {saveStatus === 'saved' ? 'Saved' : 'Saving'}
               </span>
+              <NotificationBell
+                onBeforeOpen={() => {
+                  setProjectMenuOpen(false);
+                  setPaletteOpen(false);
+                }}
+              />
               <button
                 onClick={undo}
                 disabled={historyPast.length === 0}
-                className="p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 cursor-pointer"
+                className="hidden sm:inline-flex p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 cursor-pointer"
                 title="Undo (Ctrl+Z)"
               >
                 <Undo2 className="w-3.5 h-3.5" />
@@ -1044,7 +1051,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={redo}
                 disabled={historyFuture.length === 0}
-                className="p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 cursor-pointer"
+                className="hidden sm:inline-flex p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-30 cursor-pointer"
                 title="Redo (Ctrl+Shift+Z)"
               >
                 <Redo2 className="w-3.5 h-3.5" />

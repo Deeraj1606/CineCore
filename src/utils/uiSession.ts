@@ -231,3 +231,49 @@ export function clearScrollCache(): void {
   }
   pendingScrollUid = null;
 }
+
+const PENDING_INVITE_KEY = 'cinecore_pending_invite_code_v1';
+
+/** Captures `#/join?code=CC-XXXX-XXXX` or `?join=CC-XXXX-XXXX` across auth/onboarding redirects. */
+export function captureInviteCodeFromHash(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    let rawCode = '';
+    const hash = window.location.hash || '';
+    const qIdx = hash.indexOf('?');
+    if (hash.startsWith('#/join') && qIdx >= 0) {
+      rawCode = new URLSearchParams(hash.slice(qIdx + 1)).get('code') || '';
+    }
+    if (!rawCode && window.location.search) {
+      rawCode = new URLSearchParams(window.location.search).get('join') || '';
+    }
+    const clean = rawCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 32);
+    if (clean.length >= 6) {
+      sessionStorage.setItem(PENDING_INVITE_KEY, clean);
+      return clean;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export function peekPendingInviteCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return sessionStorage.getItem(PENDING_INVITE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function consumePendingInviteCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const code = sessionStorage.getItem(PENDING_INVITE_KEY);
+    if (code) sessionStorage.removeItem(PENDING_INVITE_KEY);
+    return code;
+  } catch {
+    return null;
+  }
+}

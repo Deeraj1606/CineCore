@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   KeyRound,
+  Link2,
   Lock,
   RefreshCw,
   ShieldCheck,
@@ -95,13 +96,13 @@ export function AccessControlView() {
           <div className="space-y-1">
             <div className="text-xs font-bold text-[var(--ink-primary)] flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-[var(--accent-amber)]" />
-              Secret Project Join Code
+              Fixed Project Code &amp; Invite Link
               <Badge tone={!inviteInfo ? 'amber' : inviteInfo.active === false ? 'amber' : 'sage'}>
-                {!inviteInfo ? 'No Code' : inviteInfo.active === false ? 'Paused' : 'Active'}
+                {!inviteInfo ? 'Syncing' : inviteInfo.active === false ? 'Paused' : 'Active'}
               </Badge>
             </div>
             <p className="text-xs text-[var(--ink-muted)] max-w-xl">
-              Share this code privately with crew, ADs, editors, actors, or a Producer. Your movie title and script stay <strong>completely hidden</strong> until you explicitly accept their request.
+              Every project automatically gets a permanent fixed code stored on the server. Share the code or direct invite link privately — your movie title and script stay <strong>completely hidden</strong> until you accept their request.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -116,14 +117,15 @@ export function AccessControlView() {
                   if (res?.secretCode) {
                     setRevealedCode(res.secretCode);
                     navigator.clipboard?.writeText(res.secretCode);
-                    showToast('Generated & copied new secret code (old code revoked)', 'success');
+                    showToast('Generated & copied new fixed code (old code revoked)', 'success');
                   }
                 } finally {
                   setBusy(false);
                 }
               }}
+              title="Replace fixed code only if compromised"
             >
-              <RefreshCw className="w-3.5 h-3.5" /> {inviteInfo ? 'Rotate Code' : 'Generate Code'}
+              <RefreshCw className="w-3.5 h-3.5" /> Rotate Code
             </Button>
             {inviteInfo && (
               <Button
@@ -139,20 +141,34 @@ export function AccessControlView() {
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="font-mono-ui text-lg font-bold tracking-[0.2em] text-[var(--ink-primary)]">
-            {revealedCode || inviteInfo?.secretCode || inviteInfo?.codeHint || 'Generate a code to start inviting'}
+            {revealedCode || inviteInfo?.secretCode || inviteInfo?.codeHint || 'Auto-generating fixed code…'}
           </div>
           {(revealedCode || inviteInfo?.secretCode) && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                const code = revealedCode || inviteInfo?.secretCode || '';
-                navigator.clipboard?.writeText(code);
-                showToast('Copied secret code', 'success');
-              }}
-            >
-              <Copy className="w-3.5 h-3.5" /> Copy Code
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  const code = revealedCode || inviteInfo?.secretCode || '';
+                  navigator.clipboard?.writeText(code);
+                  showToast('Copied fixed code', 'success');
+                }}
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy Code
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const code = revealedCode || inviteInfo?.secretCode || '';
+                  const url = `${window.location.origin}/#/join?code=${encodeURIComponent(code)}`;
+                  navigator.clipboard?.writeText(url);
+                  showToast('Copied direct invite link!', 'success');
+                }}
+              >
+                <Link2 className="w-3.5 h-3.5" /> Copy Invite Link
+              </Button>
+            </div>
           )}
         </div>
       </Card>

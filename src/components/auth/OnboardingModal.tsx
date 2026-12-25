@@ -9,6 +9,7 @@ import { useAccessStore } from '../../store/useAccessStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCineCoreStore } from '../../store/useCineCoreStore';
 import { ROLE_LIST, ROLE_META, needsGoogleDrivePrompt } from '../../utils/rbac';
+import { consumePendingInviteCode, peekPendingInviteCode } from '../../utils/uiSession';
 import { Button, Field, Input, Select } from '../common/ui';
 
 export function OnboardingModal() {
@@ -36,7 +37,7 @@ export function OnboardingModal() {
   const [preferredLanguage, setPreferredLanguage] = useState(() => profile?.preferredLanguage || 'en-IN');
   const [displayCurrency, setDisplayCurrency] = useState(() => profile?.displayCurrency || 'INR');
   const [driveBusy, setDriveBusy] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(() => peekPendingInviteCode() || '');
   const [joinMessage, setJoinMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -72,6 +73,7 @@ export function OnboardingModal() {
             specialty: specialty.trim(),
             message: joinMessage.trim(),
           });
+          consumePendingInviteCode();
           showToast('Join request sent — waiting for Director/Producer approval.', 'success');
         } catch (err) {
           showToast(err instanceof Error ? err.message : 'Could not submit join code.', 'warn');

@@ -9,10 +9,12 @@ import { CommandPalette } from './components/layout/CommandPalette';
 import { useAccessStore } from './store/useAccessStore';
 import { useAuthStore } from './store/useAuthStore';
 import { useCineCoreStore } from './store/useCineCoreStore';
+import { useNotificationStore } from './store/useNotificationStore';
 import { useTalentStore } from './store/useTalentStore';
 import { NavPage } from './types/cinecore';
 import { ROLE_META, canAccessPage } from './utils/rbac';
 import {
+  captureInviteCodeFromHash,
   getSavedScrollPosition,
   isValidHub,
   loadLastUiHint,
@@ -290,6 +292,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    captureInviteCodeFromHash();
     hydrate();
     const unsub = initAuthListener(
       (signedInUser) => {
@@ -305,14 +308,27 @@ export default function App() {
           signedInUser.displayName || '',
           ''
         );
+        useNotificationStore.getState().startPollingForUser(signedInUser.uid);
       },
       () => {
         resetForSignOut({ explicit: false });
         useAccessStore.getState().resetAccessOnSignOut();
         useTalentStore.getState().resetTalentOnSignOut();
+        useNotificationStore.getState().stopPolling();
       }
     );
-    return () => unsub();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void useNotificationStore.getState().refreshNow();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      unsub();
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
   }, [hydrate, initAuthListener, hydrateForUser, resetForSignOut]);
 
   useEffect(() => {

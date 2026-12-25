@@ -334,6 +334,97 @@ async function removeStoragePathsBatched(bucket: string, paths: string[]): Promi
   }
 }
 
+async function ensureFixedProjectInvite(
+  projectId: string,
+  actorUid: string,
+  forceRotate = false
+): Promise<{ projectId: string; active: boolean; codeHint: string; rotatedAt: string; secretCode: string }> {
+  if (!forceRotate) {
+    const { data: existing } = await admin
+      .from("cinecore_project_invites")
+      .select("project_id, active, code_hint, rotated_at, fixed_code")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (existing?.fixed_code) {
+      return {
+        projectId,
+        active: Boolean(existing.active),
+        codeHint: existing.code_hint,
+        rotatedAt: existing.rotated_at,
+        secretCode: existing.fixed_code,
+      };
+    }
+  }
+  const secretCode = generateSecretJoinCode();
+  const codeHash = await sha256Hex(secretCode);
+  const codeHint = `${secretCode.slice(0, 5)}••••${secretCode.slice(-2)}`;
+  const rotatedAt = new Date().toISOString();
+  await admin.from("cinecore_project_invites").upsert(
+    {
+      project_id: projectId,
+      code_hash: codeHash,
+      code_hint: codeHint,
+      fixed_code: secretCode,
+      active: true,
+      created_by: actorUid,
+      rotated_at: rotatedAt,
+    },
+    { onConflict: "project_id" }
+  );
+  return { projectId, active: true, codeHint, rotatedAt, secretCode };
+}
+
+async function pushNotifications(
+  recipientUids: string[],
+  payload: {
+    kind: string;
+    title: string;
+    body: string;
+    projectId?: string | null;
+    targetPage?: string;
+    actorName?: string;
+    metadata?: Record<string, unknown>;
+  }
+): Promise<void> {
+  const unique = Array.from(new Set(recipientUids.filter((id) => typeof id === "string" && id.length > 0)));
+  if (unique.length === 0) return;
+  const now = new Date().toISOString();
+  const rows = unique.map((recipient_uid) => ({
+    id: `ntf_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+    recipient_uid,
+    kind: String(payload.kind || "info").slice(0, 40),
+    title: String(payload.title || "").slice(0, 160),
+    body: String(payload.body || "").slice(0, 400),
+    project_id: payload.projectId || null,
+    target_page: String(payload.targetPage || "projects").slice(0, 40),
+    actor_name: String(payload.actorName || "").slice(0, 120),
+    metadata: payload.metadata || {},
+    is_read: false,
+    created_at: now,
+  }));
+  const { error } = await admin.from("cinecore_notifications").insert(rows);
+  if (error) console.error("pushNotifications warning:", error.message);
+}
+
+async function getProjectAdminUids(projectId: string, excludeUid?: string): Promise<string[]> {
+  const [{ data: proj }, { data: mems }] = await Promise.all([
+    admin.from("cinecore_projects").select("owner_id").eq("id", projectId).maybeSingle(),
+    admin
+      .from("cinecore_project_members")
+      .select("user_id, role, permissions, status")
+      .eq("project_id", projectId)
+      .eq("status", "active"),
+  ]);
+  const ids: string[] = [];
+  if (proj?.owner_id && proj.owner_id !== excludeUid) ids.push(proj.owner_id);
+  for (const m of mems || []) {
+    if (m.user_id === excludeUid) continue;
+    const p = resolvePerms(m.role, m.permissions);
+    if (p.accessControl || p.inviteCodeManage) ids.push(m.user_id);
+  }
+  return ids;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: getCorsHeaders(req) });
@@ -498,6 +589,8 @@ Deno.serve(async (req: Request) => {
             }
             throw insertError;
           }
+          // Automatically generate and store a permanent fixed join code on project creation
+          await ensureFixedProjectInvite(String(proj.id), uid, false).catch(() => {});
         }
         return json(req, { ok: true, id: proj.id });
       }
@@ -1097,20 +1190,8 @@ Deno.serve(async (req: Request) => {
         if (!access || (!access.isOwner && !access.perms.inviteCodeManage)) {
           return json(req, { error: "Only Director or authorized Producer can manage invite codes." }, 403);
         }
-        const { data: existing } = await admin.from("cinecore_project_invites").select("*").eq("project_id", projectId).maybeSingle();
-        if (action === "ensure_invite_code" && existing) {
-          return json(req, { invite: { projectId, active: Boolean(existing.active), codeHint: existing.code_hint, rotatedAt: existing.rotated_at } });
-        }
-        const secretCode = generateSecretJoinCode();
-        const codeHash = await sha256Hex(secretCode);
-        const codeHint = `${secretCode.slice(0, 5)}••••${secretCode.slice(-2)}`;
-        const rotatedAt = new Date().toISOString();
-        const { error } = await admin.from("cinecore_project_invites").upsert(
-          { project_id: projectId, code_hash: codeHash, code_hint: codeHint, active: true, created_by: uid, rotated_at: rotatedAt },
-          { onConflict: "project_id" }
-        );
-        if (error) throw error;
-        return json(req, { invite: { projectId, active: true, codeHint, rotatedAt, secretCode } });
+        const invite = await ensureFixedProjectInvite(projectId, uid, action === "rotate_invite_code");
+        return json(req, { invite });
       }
 
       case "toggle_invite_code": {
@@ -1168,6 +1249,24 @@ Deno.serve(async (req: Request) => {
           status: "pending",
         });
         if (error) throw error;
+        // Notify project Director + Producers in real time so they can approve right from the navbar bell
+        const adminUids = await getProjectAdminUids(invite.project_id, uid);
+        const reqName = String(prof?.display_name || "Filmmaker").slice(0, 120);
+        await pushNotifications(adminUids, {
+          kind: "join_request",
+          title: "New Join Request",
+          body: `${reqName} requested to join as ${safeRole.replace("_", " ")}`,
+          projectId: invite.project_id,
+          targetPage: "access",
+          actorName: reqName,
+          metadata: {
+            requestId: reqId,
+            requesterUid: uid,
+            requesterName: reqName,
+            requestedRole: safeRole,
+            specialty: String(body.specialty || prof?.specialty || "").slice(0, 120),
+          },
+        });
         // STRICT CONFIDENTIALITY: NEVER return projectId or title before approval!
         return json(req, { ok: true, status: "pending" });
       }
@@ -1236,6 +1335,17 @@ Deno.serve(async (req: Request) => {
             { onConflict: "project_id,user_id" }
           );
         }
+        const { data: projMeta } = await admin.from("cinecore_projects").select("title").eq("id", projectId).maybeSingle();
+        await pushNotifications([reqRow.requester_uid], {
+          kind: "join_decision",
+          title: decision === "approved" ? "Access Approved" : "Join Request Declined",
+          body:
+            decision === "approved"
+              ? `You were approved as ${assignedRole.replace("_", " ")} on "${projMeta?.title || "Project"}".`
+              : "Your join request was not approved.",
+          projectId: decision === "approved" ? projectId : null,
+          targetPage: decision === "approved" ? "projects" : "opportunities",
+        });
         return json(req, { ok: true, decision });
       }
 
@@ -1389,6 +1499,16 @@ Deno.serve(async (req: Request) => {
         };
         const { data, error } = await admin.from("cinecore_script_comments").insert(row).select().single();
         if (error) throw error;
+        const adminUids = await getProjectAdminUids(projectId, uid);
+        await pushNotifications(adminUids, {
+          kind: "script_comment",
+          title: "New Script Comment",
+          body: `${row.author_name}: "${text.slice(0, 90)}"`,
+          projectId,
+          targetPage: "screenplay",
+          actorName: row.author_name,
+          metadata: { sceneId, commentId: data.id },
+        });
         return json(req, {
           comment: {
             id: data.id,
@@ -1783,7 +1903,7 @@ Deno.serve(async (req: Request) => {
           return json(req, { error: "Portfolio snapshot exceeds 250 KB limit." }, 413);
         }
         const [{ data: opp }, { data: existingApp }] = await Promise.all([
-          admin.from("cinecore_opportunities").select("id, status").eq("id", opportunityId).maybeSingle(),
+          admin.from("cinecore_opportunities").select("id, status, owner_uid, title").eq("id", opportunityId).maybeSingle(),
           admin
             .from("cinecore_opportunity_applications")
             .select("id, created_at, status")
@@ -1814,6 +1934,16 @@ Deno.serve(async (req: Request) => {
           .from("cinecore_opportunity_applications")
           .upsert(row, { onConflict: "opportunity_id,applicant_uid" });
         if (error) throw error;
+        if (opp.owner_uid && opp.owner_uid !== uid) {
+          await pushNotifications([opp.owner_uid], {
+            kind: "opportunity_application",
+            title: "New Casting Application",
+            body: `${row.applicant_name || "An artist"} applied to "${opp.title || "your call"}"`,
+            targetPage: "opportunities",
+            actorName: row.applicant_name,
+            metadata: { opportunityId, applicationId: id },
+          });
+        }
         return json(req, {
           application: {
             id, opportunityId, applicantUid: uid,
@@ -1910,11 +2040,20 @@ Deno.serve(async (req: Request) => {
         if (!isSafeSegment(applicationId) || !["applied", "shortlisted", "audition", "selected", "declined"].includes(status)) {
           return json(req, { error: "Invalid status update" }, 400);
         }
-        const { data: app } = await admin.from("cinecore_opportunity_applications").select("opportunity_id").eq("id", applicationId).maybeSingle();
+        const { data: app } = await admin.from("cinecore_opportunity_applications").select("opportunity_id, applicant_uid").eq("id", applicationId).maybeSingle();
         if (!app) return json(req, { error: "Not found" }, 404);
-        const { data: opp } = await admin.from("cinecore_opportunities").select("owner_uid").eq("id", app.opportunity_id).maybeSingle();
+        const { data: opp } = await admin.from("cinecore_opportunities").select("owner_uid, title").eq("id", app.opportunity_id).maybeSingle();
         if (!opp || opp.owner_uid !== uid) return json(req, { error: "Forbidden" }, 403);
         await admin.from("cinecore_opportunity_applications").update({ status, updated_at: new Date().toISOString() }).eq("id", applicationId);
+        if (app.applicant_uid && app.applicant_uid !== uid) {
+          await pushNotifications([app.applicant_uid], {
+            kind: "application_status",
+            title: "Application Updated",
+            body: `"${opp.title || "Casting Call"}" status changed to ${status}.`,
+            targetPage: "opportunities",
+            metadata: { opportunityId: app.opportunity_id, applicationId, status },
+          });
+        }
         return json(req, { ok: true });
       }
 
@@ -1922,6 +2061,65 @@ Deno.serve(async (req: Request) => {
         const applicationId = typeof body.applicationId === "string" ? body.applicationId : "";
         if (!isSafeSegment(applicationId)) return json(req, { error: "Invalid applicationId" }, 400);
         await admin.from("cinecore_opportunity_applications").delete().eq("id", applicationId).eq("applicant_uid", uid);
+        return json(req, { ok: true });
+      }
+
+      case "list_notifications": {
+        const { data: rows, error } = await admin
+          .from("cinecore_notifications")
+          .select("*")
+          .eq("recipient_uid", uid)
+          .order("created_at", { ascending: false })
+          .limit(50);
+        if (error) throw error;
+        const notifications = (rows || []).map((r) => ({
+          id: r.id,
+          recipientUid: r.recipient_uid,
+          kind: r.kind,
+          title: r.title,
+          body: r.body,
+          projectId: r.project_id,
+          targetPage: r.target_page,
+          actorName: r.actor_name,
+          metadata: r.metadata || {},
+          isRead: Boolean(r.is_read),
+          createdAt: r.created_at,
+        }));
+        const unreadCount = notifications.reduce((sum, n) => sum + (n.isRead ? 0 : 1), 0);
+        return json(req, { notifications, unreadCount });
+      }
+
+      case "mark_notifications_read": {
+        if (body.all === true) {
+          const { error } = await admin
+            .from("cinecore_notifications")
+            .update({ is_read: true })
+            .eq("recipient_uid", uid)
+            .eq("is_read", false);
+          if (error) throw error;
+          return json(req, { ok: true });
+        }
+        const ids = Array.isArray(body.notificationIds)
+          ? body.notificationIds.filter((x): x is string => isSafeSegment(x)).slice(0, 50)
+          : [];
+        if (ids.length > 0) {
+          const { error } = await admin
+            .from("cinecore_notifications")
+            .update({ is_read: true })
+            .eq("recipient_uid", uid)
+            .in("id", ids);
+          if (error) throw error;
+        }
+        return json(req, { ok: true });
+      }
+
+      case "clear_read_notifications": {
+        const { error } = await admin
+          .from("cinecore_notifications")
+          .delete()
+          .eq("recipient_uid", uid)
+          .eq("is_read", true);
+        if (error) throw error;
         return json(req, { ok: true });
       }
 
@@ -1958,6 +2156,7 @@ Deno.serve(async (req: Request) => {
           admin.from("cinecore_project_snapshots").delete().eq("owner_id", uid),
           admin.from("cinecore_media").delete().eq("owner_id", uid),
           admin.from("cinecore_user_profiles").delete().eq("uid", uid),
+          admin.from("cinecore_notifications").delete().eq("recipient_uid", uid),
         ]);
         for (const res of childDeletes) {
           if (res.error) console.error("cinecore-sync delete_account child warning:", res.error.message);
