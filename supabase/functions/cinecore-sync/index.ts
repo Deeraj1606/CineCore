@@ -25,6 +25,96 @@ const MAX_COUNT_BOUND = 10_000_000;
 const SIGNED_URL_TTL_SECONDS = 3600;
 const DELETE_BATCH_SIZE = 100;
 
+const VALID_ROLES = new Set([
+  "director", "producer", "writer", "ad_chief", "ad_cast", "ad_props",
+  "ad_locations", "dp", "editor", "props", "actor", "crew",
+]);
+
+type PermMap = Record<string, boolean>;
+
+const DEFAULT_PERMS: Record<string, PermMap> = {
+  director: { storyAccess: true, scriptRead: true, scriptComment: true, scriptEdit: true, mainDraftEdit: true, docsEdit: true, breakdownEdit: true, propsEdit: true, locationsEdit: true, castCrewEdit: true, scheduleEdit: true, visualEdit: true, mediaEdit: true, budgetAccess: true, contactsAccess: true, accessControl: true, inviteCodeManage: true, postReleaseEdit: true },
+  producer: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: true, breakdownEdit: true, propsEdit: true, locationsEdit: true, castCrewEdit: true, scheduleEdit: true, visualEdit: true, mediaEdit: true, budgetAccess: true, contactsAccess: true, accessControl: true, inviteCodeManage: true, postReleaseEdit: true },
+  writer: { storyAccess: true, scriptRead: true, scriptComment: true, scriptEdit: true, mainDraftEdit: false, docsEdit: true, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  ad_chief: { storyAccess: true, scriptRead: true, scriptComment: true, scriptEdit: false, mainDraftEdit: false, docsEdit: true, breakdownEdit: true, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: true, visualEdit: false, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  ad_cast: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: true, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: true, scheduleEdit: true, visualEdit: false, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  ad_props: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: true, breakdownEdit: true, propsEdit: true, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  ad_locations: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: true, breakdownEdit: false, propsEdit: false, locationsEdit: true, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  dp: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: true, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  editor: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: true, breakdownEdit: true, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: true, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: true },
+  props: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: true, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  actor: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: false, budgetAccess: false, contactsAccess: true, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  crew: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: false, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+};
+
+function resolvePerms(role: string, overrides?: unknown): PermMap {
+  const base = { ...(DEFAULT_PERMS[role] || DEFAULT_PERMS.crew) };
+  if (overrides && typeof overrides === "object" && !Array.isArray(overrides)) {
+    for (const [k, v] of Object.entries(overrides as Record<string, unknown>)) {
+      if (k in base && typeof v === "boolean") base[k] = v;
+    }
+  }
+  if (role === "producer") {
+    base.storyAccess = false;
+    base.mainDraftEdit = false;
+  }
+  if (role !== "director") base.mainDraftEdit = false;
+  return base;
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", encoder.encode(`cinecore_invite_v1:${input.trim().toUpperCase()}`));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function generateSecretJoinCode(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const seg = (start: number) => Array.from(bytes.slice(start, start + 4)).map((b) => chars[b % chars.length]).join("");
+  return `CC-${seg(0)}-${seg(4)}`;
+}
+
+async function getMemberAccess(uid: string, projectId: string): Promise<{ isOwner: boolean; role: string; perms: PermMap } | null> {
+  const { data: proj } = await admin.from("cinecore_projects").select("owner_id").eq("id", projectId).maybeSingle();
+  if (!proj) return null;
+  if (proj.owner_id === uid) return { isOwner: true, role: "director", perms: { ...DEFAULT_PERMS.director } };
+  const { data: mem } = await admin
+    .from("cinecore_project_members")
+    .select("role,permissions,status")
+    .eq("project_id", projectId)
+    .eq("user_id", uid)
+    .maybeSingle();
+  if (!mem || mem.status !== "active") return null;
+  return { isOwner: false, role: mem.role, perms: resolvePerms(mem.role, mem.permissions) };
+}
+
+function redactProjectForRole(proj: Record<string, unknown>, role: string, perms: PermMap): Record<string, unknown> {
+  if (role === "director") return proj;
+  const clone = JSON.parse(JSON.stringify(proj)) as Record<string, unknown>;
+  if (!perms.storyAccess) {
+    clone.storyFlow = [];
+    clone.beats = [];
+    clone.customLinks = [];
+    if (Array.isArray(clone.characters)) {
+      clone.characters = (clone.characters as Array<Record<string, unknown>>).map((c) => ({ ...c, arc: { type: "flat", startingState: "", lieBelieved: "", truthNeeded: "", incitingShift: "", midpointReversal: "", darkNight: "", climaxChoice: "", resolution: "", points: [] } }));
+    }
+    if (Array.isArray(clone.documents)) {
+      clone.documents = (clone.documents as Array<Record<string, unknown>>).filter(
+        (d) => !["treatment", "synopsis", "outline", "chapter"].includes(String(d.category || ""))
+      );
+    }
+  }
+  if (!perms.scriptRead && !perms.scriptEdit && !perms.scriptComment) {
+    clone.scenes = [];
+    clone.snapshots = [];
+  }
+  if (!perms.budgetAccess) {
+    clone.budgetItems = [];
+  }
+  return clone;
+}
+
 const ALLOWED_ORIGINS_RAW = (Deno.env.get("ALLOWED_ORIGINS") || "").trim();
 const ALLOWED_ORIGINS = ALLOWED_ORIGINS_RAW
   ? new Set(ALLOWED_ORIGINS_RAW.split(",").map((s) => s.trim()).filter(Boolean))
@@ -265,13 +355,30 @@ Deno.serve(async (req: Request) => {
       }
 
       case "list_projects": {
-        const { data, error } = await admin
+        const { data: owned, error } = await admin
           .from("cinecore_projects")
-          .select("data, updated_at")
+          .select("id, data, updated_at")
           .eq("owner_id", uid)
           .order("updated_at", { ascending: false });
         if (error) throw error;
-        return json(req, { projects: (data || []).map((r) => r.data).filter(Boolean) });
+        const ownedList = (owned || []).map((r) => ({ ...(r.data as Record<string, unknown>), _accessRole: "director", _isOwner: true }));
+
+        const { data: memberships } = await admin
+          .from("cinecore_project_members")
+          .select("project_id, role, permissions, status")
+          .eq("user_id", uid)
+          .eq("status", "active");
+
+        const sharedList: Array<Record<string, unknown>> = [];
+        for (const m of memberships || []) {
+          if (ownedList.some((o) => o.id === m.project_id)) continue;
+          const { data: shared } = await admin.from("cinecore_projects").select("data").eq("id", m.project_id).maybeSingle();
+          if (!shared?.data) continue;
+          const perms = resolvePerms(m.role, m.permissions);
+          const redacted = redactProjectForRole(shared.data as Record<string, unknown>, m.role, perms);
+          sharedList.push({ ...redacted, _accessRole: m.role, _accessPerms: perms, _isOwner: false });
+        }
+        return json(req, { projects: [...ownedList, ...sharedList] });
       }
 
       case "upsert_project": {
@@ -850,6 +957,399 @@ Deno.serve(async (req: Request) => {
         );
         if (error) throw error;
         return json(req, { ok: true, updatedAt });
+      }
+
+      case "get_my_profile": {
+        const { data, error } = await admin.from("cinecore_user_profiles").select("*").eq("uid", uid).maybeSingle();
+        if (error) throw error;
+        if (!data) return json(req, { profile: null });
+        return json(req, {
+          profile: {
+            uid: data.uid,
+            email: data.email,
+            displayName: data.display_name,
+            photoURL: data.photo_url,
+            role: data.role,
+            specialty: data.specialty,
+            phone: data.phone,
+            city: data.city,
+            bio: data.bio,
+            studioName: data.studio_name,
+            preferredLanguage: data.preferred_language,
+            displayCurrency: data.display_currency,
+            onboardingCompleted: Boolean(data.onboarding_completed),
+            drivePrompted: Boolean(data.drive_prompted),
+            updatedAt: data.updated_at,
+          },
+        });
+      }
+
+      case "complete_onboarding": {
+        const p = body.profile && typeof body.profile === "object" && !Array.isArray(body.profile)
+          ? (body.profile as Record<string, unknown>)
+          : {};
+        const role = typeof p.role === "string" && VALID_ROLES.has(p.role) ? p.role : "crew";
+        const row = {
+          uid,
+          email: String(p.email || "").slice(0, 200),
+          display_name: String(p.displayName || "Filmmaker").slice(0, 120),
+          photo_url: typeof p.photoURL === "string" && p.photoURL.startsWith("https://") ? p.photoURL.slice(0, 500) : null,
+          role,
+          specialty: String(p.specialty || "").slice(0, 120),
+          phone: String(p.phone || "").slice(0, 40),
+          city: String(p.city || "").slice(0, 120),
+          bio: String(p.bio || "").slice(0, 1000),
+          studio_name: String(p.studioName || "").slice(0, 120),
+          preferred_language: String(p.preferredLanguage || "en-IN").slice(0, 20),
+          display_currency: String(p.displayCurrency || "INR").toUpperCase().slice(0, 10),
+          onboarding_completed: true,
+          drive_prompted: Boolean(p.drivePrompted),
+          updated_at: new Date().toISOString(),
+        };
+        const { error } = await admin.from("cinecore_user_profiles").upsert(row, { onConflict: "uid" });
+        if (error) throw error;
+        return json(req, {
+          profile: {
+            uid,
+            email: row.email,
+            displayName: row.display_name,
+            photoURL: row.photo_url,
+            role: row.role,
+            specialty: row.specialty,
+            phone: row.phone,
+            city: row.city,
+            bio: row.bio,
+            studioName: row.studio_name,
+            preferredLanguage: row.preferred_language,
+            displayCurrency: row.display_currency,
+            onboardingCompleted: true,
+            drivePrompted: row.drive_prompted,
+            updatedAt: row.updated_at,
+          },
+        });
+      }
+
+      case "ensure_invite_code":
+      case "rotate_invite_code": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.inviteCodeManage)) {
+          return json(req, { error: "Only Director or authorized Producer can manage invite codes." }, 403);
+        }
+        const { data: existing } = await admin.from("cinecore_project_invites").select("*").eq("project_id", projectId).maybeSingle();
+        if (action === "ensure_invite_code" && existing) {
+          return json(req, { invite: { projectId, active: Boolean(existing.active), codeHint: existing.code_hint, rotatedAt: existing.rotated_at } });
+        }
+        const secretCode = generateSecretJoinCode();
+        const codeHash = await sha256Hex(secretCode);
+        const codeHint = `${secretCode.slice(0, 5)}••••${secretCode.slice(-2)}`;
+        const rotatedAt = new Date().toISOString();
+        const { error } = await admin.from("cinecore_project_invites").upsert(
+          { project_id: projectId, code_hash: codeHash, code_hint: codeHint, active: true, created_by: uid, rotated_at: rotatedAt },
+          { onConflict: "project_id" }
+        );
+        if (error) throw error;
+        return json(req, { invite: { projectId, active: true, codeHint, rotatedAt, secretCode } });
+      }
+
+      case "toggle_invite_code": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.inviteCodeManage)) {
+          return json(req, { error: "Forbidden" }, 403);
+        }
+        const active = Boolean(body.active);
+        const { data, error } = await admin
+          .from("cinecore_project_invites")
+          .update({ active })
+          .eq("project_id", projectId)
+          .select("code_hint,rotated_at,active")
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return json(req, { error: "Invite code not created yet." }, 404);
+        return json(req, { invite: { projectId, active: Boolean(data.active), codeHint: data.code_hint, rotatedAt: data.rotated_at } });
+      }
+
+      case "request_join_by_code": {
+        const rawCode = typeof body.secretCode === "string" ? body.secretCode.trim().toUpperCase() : "";
+        if (rawCode.length < 6 || rawCode.length > 32) return json(req, { error: "Invalid secret code format." }, 400);
+        const hash = await sha256Hex(rawCode);
+        const { data: invite } = await admin.from("cinecore_project_invites").select("project_id,active").eq("code_hash", hash).maybeSingle();
+        if (!invite || !invite.active) {
+          return json(req, { error: "Secret code is invalid or currently paused." }, 404);
+        }
+        const { data: prof } = await admin.from("cinecore_user_profiles").select("display_name,email,phone,role,specialty").eq("uid", uid).maybeSingle();
+        const reqRole = typeof body.requestedRole === "string" && VALID_ROLES.has(body.requestedRole) ? body.requestedRole : (prof?.role || "crew");
+        const safeRole = reqRole === "director" ? "ad_chief" : reqRole; // Nobody can self-request Director master!
+        const reqId = `jr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+        const { error } = await admin.from("cinecore_join_requests").insert({
+          id: reqId,
+          project_id: invite.project_id,
+          requester_uid: uid,
+          requester_name: String(prof?.display_name || "Filmmaker").slice(0, 120),
+          requester_email: String(prof?.email || "").slice(0, 200),
+          requester_phone: String(prof?.phone || "").slice(0, 40),
+          requested_role: safeRole,
+          specialty: String(body.specialty || prof?.specialty || "").slice(0, 120),
+          message: String(body.message || "").slice(0, 500),
+          status: "pending",
+        });
+        if (error) throw error;
+        // STRICT CONFIDENTIALITY: NEVER return projectId or title before approval!
+        return json(req, { ok: true, status: "pending" });
+      }
+
+      case "list_join_requests": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.accessControl)) return json(req, { error: "Forbidden" }, 403);
+        const { data, error } = await admin.from("cinecore_join_requests").select("*").eq("project_id", projectId).order("created_at", { ascending: false });
+        if (error) throw error;
+        return json(req, {
+          requests: (data || []).map((r) => ({
+            id: r.id,
+            projectId: r.project_id,
+            requesterUid: r.requester_uid,
+            requesterName: r.requester_name,
+            requesterEmail: r.requester_email,
+            requesterPhone: r.requester_phone,
+            requestedRole: r.requested_role,
+            specialty: r.specialty,
+            message: r.message,
+            status: r.status,
+            createdAt: r.created_at,
+          })),
+        });
+      }
+
+      case "review_join_request": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        const decision = body.decision === "approved" ? "approved" : "rejected";
+        if (!isSafeSegment(projectId) || !isSafeSegment(requestId)) return json(req, { error: "Invalid parameters" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.accessControl)) return json(req, { error: "Forbidden" }, 403);
+
+        const { data: reqRow } = await admin.from("cinecore_join_requests").select("*").eq("id", requestId).eq("project_id", projectId).maybeSingle();
+        if (!reqRow) return json(req, { error: "Join request not found" }, 404);
+
+        const assignedRole = typeof body.assignedRole === "string" && VALID_ROLES.has(body.assignedRole) ? body.assignedRole : reqRow.requested_role;
+        if (!access.isOwner && (assignedRole === "director" || assignedRole === "writer")) {
+          return json(req, { error: "Only the Director can assign Director or Writer roles." }, 403);
+        }
+
+        const { error: updErr } = await admin
+          .from("cinecore_join_requests")
+          .update({ status: decision, reviewed_by: uid, reviewed_at: new Date().toISOString() })
+          .eq("id", requestId)
+          .eq("project_id", projectId);
+        if (updErr) throw updErr;
+
+        if (decision === "approved") {
+          const perms = resolvePerms(assignedRole, body.permissions);
+          if (!access.isOwner) { perms.storyAccess = false; perms.mainDraftEdit = false; }
+          await admin.from("cinecore_project_members").upsert(
+            {
+              project_id: projectId,
+              user_id: reqRow.requester_uid,
+              role: assignedRole,
+              specialty: String(body.specialty || reqRow.specialty || "").slice(0, 120),
+              permissions: perms,
+              status: "active",
+              invited_by: uid,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "project_id,user_id" }
+          );
+        }
+        return json(req, { ok: true, decision });
+      }
+
+      case "list_project_members": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.accessControl)) return json(req, { error: "Forbidden" }, 403);
+        const { data: mems, error } = await admin.from("cinecore_project_members").select("*").eq("project_id", projectId).order("joined_at", { ascending: true });
+        if (error) throw error;
+        const uids = (mems || []).map((m) => m.user_id);
+        const { data: profs } = uids.length > 0 ? await admin.from("cinecore_user_profiles").select("*").in("uid", uids) : { data: [] };
+        const profMap = new Map((profs || []).map((p) => [p.uid, p]));
+        return json(req, {
+          members: (mems || []).map((m) => {
+            const pr = profMap.get(m.user_id);
+            return {
+              projectId: m.project_id,
+              userId: m.user_id,
+              role: m.role,
+              specialty: m.specialty || pr?.specialty || "",
+              permissions: resolvePerms(m.role, m.permissions),
+              status: m.status,
+              displayName: pr?.display_name || "Member",
+              email: pr?.email || "",
+              phone: pr?.phone || "",
+              city: pr?.city || "",
+              studioName: pr?.studio_name || "",
+              joinedAt: m.joined_at,
+            };
+          }),
+        });
+      }
+
+      case "update_member_role": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const userId = typeof body.userId === "string" ? body.userId : "";
+        const role = typeof body.role === "string" && VALID_ROLES.has(body.role) ? body.role : "crew";
+        if (!isSafeSegment(projectId) || !isSafeSegment(userId)) return json(req, { error: "Invalid parameters" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.accessControl)) return json(req, { error: "Forbidden" }, 403);
+        if (!access.isOwner && (role === "director" || role === "writer")) return json(req, { error: "Only Director can grant Director/Writer roles." }, 403);
+        const perms = resolvePerms(role, body.permissions);
+        if (!access.isOwner) { perms.storyAccess = false; perms.mainDraftEdit = false; }
+        const status = body.status === "suspended" ? "suspended" : "active";
+        const { error } = await admin
+          .from("cinecore_project_members")
+          .update({ role, specialty: String(body.specialty || "").slice(0, 120), permissions: perms, status, updated_at: new Date().toISOString() })
+          .eq("project_id", projectId)
+          .eq("user_id", userId);
+        if (error) throw error;
+        return json(req, { ok: true });
+      }
+
+      case "remove_member": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const userId = typeof body.userId === "string" ? body.userId : "";
+        if (!isSafeSegment(projectId) || !isSafeSegment(userId)) return json(req, { error: "Invalid parameters" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.accessControl)) return json(req, { error: "Forbidden" }, 403);
+        await admin.from("cinecore_project_members").delete().eq("project_id", projectId).eq("user_id", userId);
+        return json(req, { ok: true });
+      }
+
+      case "list_contacts": {
+        // STRICT RULE: Contacts directory is accessible ONLY to Director, Producer, and Actor!
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (projectId) {
+          const access = await getMemberAccess(uid, projectId);
+          if (!access || (!access.isOwner && !access.perms.contactsAccess)) {
+            return json(req, { error: "Contacts directory is restricted to Director, Producer, and Actor." }, 403);
+          }
+        } else {
+          const { data: myProf } = await admin.from("cinecore_user_profiles").select("role").eq("uid", uid).maybeSingle();
+          if (!myProf || !["director", "producer", "actor"].includes(myProf.role)) {
+            return json(req, { error: "Contacts directory is restricted to Director, Producer, and Actor." }, 403);
+          }
+        }
+        const { data: allProfs, error } = await admin
+          .from("cinecore_user_profiles")
+          .select("uid,display_name,email,phone,city,studio_name,role,specialty")
+          .eq("onboarding_completed", true)
+          .order("display_name", { ascending: true })
+          .limit(300);
+        if (error) throw error;
+        return json(req, {
+          contacts: (allProfs || []).map((p) => ({
+            uid: p.uid,
+            displayName: p.display_name,
+            email: p.email,
+            phone: p.phone,
+            city: p.city,
+            studioName: p.studio_name,
+            role: p.role,
+            specialty: p.specialty,
+          })),
+        });
+      }
+
+      case "list_script_comments": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.scriptComment && !access.perms.scriptRead)) {
+          return json(req, { error: "Forbidden" }, 403);
+        }
+        let q = admin.from("cinecore_script_comments").select("*").eq("project_id", projectId).order("created_at", { ascending: false });
+        if (typeof body.sceneId === "string" && isSafeSegment(body.sceneId)) q = q.eq("scene_id", body.sceneId);
+        const { data, error } = await q;
+        if (error) throw error;
+        return json(req, {
+          comments: (data || []).map((c) => ({
+            id: c.id,
+            projectId: c.project_id,
+            sceneId: c.scene_id,
+            blockId: c.block_id,
+            authorUid: c.author_uid,
+            authorName: c.author_name,
+            authorRole: c.author_role,
+            body: c.body,
+            resolved: Boolean(c.resolved),
+            createdAt: c.created_at,
+          })),
+        });
+      }
+
+      case "add_script_comment": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const sceneId = typeof body.sceneId === "string" ? body.sceneId : "";
+        const text = typeof body.body === "string" ? body.body.trim().slice(0, 2000) : "";
+        if (!isSafeSegment(projectId) || !isSafeSegment(sceneId) || !text) return json(req, { error: "Invalid comment" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.scriptComment)) return json(req, { error: "Script commenting not allowed for your role." }, 403);
+        const { data: prof } = await admin.from("cinecore_user_profiles").select("display_name").eq("uid", uid).maybeSingle();
+        const id = `sc_cmt_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+        const row = {
+          id,
+          project_id: projectId,
+          scene_id: sceneId,
+          block_id: typeof body.blockId === "string" && isSafeSegment(body.blockId) ? body.blockId : null,
+          author_uid: uid,
+          author_name: prof?.display_name || "Team Member",
+          author_role: access.role,
+          body: text,
+          resolved: false,
+        };
+        const { data, error } = await admin.from("cinecore_script_comments").insert(row).select().single();
+        if (error) throw error;
+        return json(req, {
+          comment: {
+            id: data.id,
+            projectId: data.project_id,
+            sceneId: data.scene_id,
+            blockId: data.block_id,
+            authorUid: data.author_uid,
+            authorName: data.author_name,
+            authorRole: data.author_role,
+            body: data.body,
+            resolved: false,
+            createdAt: data.created_at,
+          },
+        });
+      }
+
+      case "resolve_script_comment": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const commentId = typeof body.commentId === "string" ? body.commentId : "";
+        if (!isSafeSegment(projectId) || !isSafeSegment(commentId)) return json(req, { error: "Invalid parameters" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access || (!access.isOwner && !access.perms.scriptComment)) return json(req, { error: "Forbidden" }, 403);
+        const { error } = await admin.from("cinecore_script_comments").update({ resolved: Boolean(body.resolved) }).eq("id", commentId).eq("project_id", projectId);
+        if (error) throw error;
+        return json(req, { ok: true });
+      }
+
+      case "delete_script_comment": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const commentId = typeof body.commentId === "string" ? body.commentId : "";
+        if (!isSafeSegment(projectId) || !isSafeSegment(commentId)) return json(req, { error: "Invalid parameters" }, 400);
+        const access = await getMemberAccess(uid, projectId);
+        if (!access) return json(req, { error: "Forbidden" }, 403);
+        let q = admin.from("cinecore_script_comments").delete().eq("id", commentId).eq("project_id", projectId);
+        if (!access.isOwner) q = q.eq("author_uid", uid);
+        await q;
+        return json(req, { ok: true });
       }
 
       case "delete_account": {

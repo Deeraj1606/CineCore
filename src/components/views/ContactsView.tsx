@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, Mail, Phone, Plus, Search, ShieldAlert, Trash2 } from 'lucide-react';
+import { useAccessStore } from '../../store/useAccessStore';
 import { useActiveProject, useCineCoreStore } from '../../store/useCineCoreStore';
+import { ROLE_META } from '../../utils/rbac';
 import { ProjectContact } from '../../types/cinecore';
 import { exportToCsv } from '../../utils/storage';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select } from '../common/ui';
@@ -21,6 +23,13 @@ interface UnifiedContact {
 export function ContactsView() {
   const project = useActiveProject();
   const { addContact, deleteContact, showToast } = useCineCoreStore();
+  const directoryContacts = useAccessStore((s) => s.contacts);
+  const loadContacts = useAccessStore((s) => s.loadContacts);
+  const contactsAllowed = useAccessStore((s) => s.activePermissions.contactsAccess);
+
+  useEffect(() => {
+    if (contactsAllowed) void loadContacts(project.id);
+  }, [contactsAllowed, loadContacts, project.id]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [createOpen, setCreateOpen] = useState(false);
@@ -48,8 +57,24 @@ export function ContactsView() {
     for (const ct of project.contacts || []) {
       rows.push({ key: `e_${ct.id}`, source: 'External', id: ct.id, name: ct.name, role: ct.role || ct.category, company: ct.company || ct.category, email: ct.email, phone: ct.phone, emergency: ct.emergency, notes: ct.notes });
     }
+    if (contactsAllowed) {
+      for (const dc of directoryContacts) {
+        if (!rows.some((r) => dc.email && r.email && r.email.toLowerCase() === dc.email.toLowerCase())) {
+          rows.push({
+            key: `dir_${dc.uid}`,
+            source: 'Crew',
+            id: dc.uid,
+            name: dc.displayName,
+            role: `${ROLE_META[dc.role]?.label || dc.role}${dc.specialty ? ` · ${dc.specialty}` : ''}`,
+            company: dc.studioName || dc.city || 'CineCore Network',
+            email: dc.email,
+            phone: dc.phone,
+          });
+        }
+      }
+    }
     return rows;
-  }, [project]);
+  }, [project, contactsAllowed, directoryContacts]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();

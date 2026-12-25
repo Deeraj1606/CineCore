@@ -19,7 +19,9 @@ import {
   trashGoogleDoc,
 } from '../services/googleDocsService';
 import { htmlToPlainText, plainTextToHtml, sanitizeDocHtml } from '../utils/docSanitize';
+import { useAccessStore } from './useAccessStore';
 import { useAuthStore } from './useAuthStore';
+import { RolePermissions, StudioRole } from '../types/access';
 import {
   AVScript,
   Actor,
@@ -777,6 +779,16 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
             set({ cloudSyncStatus: projectsToPushBack.length > 0 ? 'syncing' : 'synced' });
           }
 
+          // Apply server-enforced RBAC role when active project is a shared team film
+          if (active._isOwner === false && active._accessRole) {
+            useAccessStore
+              .getState()
+              .setActiveProjectRole(
+                active._accessRole as StudioRole,
+                active._accessPerms as Partial<RolePermissions> | undefined
+              );
+          }
+
           // Re-push any newer local edits saved offline
           for (const localNewer of projectsToPushBack) {
             if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
@@ -1122,6 +1134,16 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
     switchProject: (id) => {
       const target = get().projects.find((p) => p.id === id);
       if (!target) return;
+      if (target._isOwner === false && target._accessRole) {
+        useAccessStore
+          .getState()
+          .setActiveProjectRole(
+            target._accessRole as StudioRole,
+            target._accessPerms as Partial<RolePermissions> | undefined
+          );
+      } else if (target._isOwner === true) {
+        useAccessStore.getState().setActiveProjectRole('director');
+      }
       set({
         activeProjectId: target.id,
         selectedSceneId: target.scenes[0]?.id || null,

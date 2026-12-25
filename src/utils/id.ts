@@ -1,4 +1,16 @@
+import { convertCurrency, getCachedFxRates } from '../services/currencyService';
+
 let seq = 0;
+let activeDisplayCurrencyOverride: string | null = null;
+
+/** Sets the signed-in user's personal display currency (e.g., Editor views INR project in USD live). */
+export function setDisplayCurrencyOverride(code: string | null): void {
+  activeDisplayCurrencyOverride = code ? code.trim().toUpperCase() : null;
+}
+
+export function getDisplayCurrencyOverride(): string | null {
+  return activeDisplayCurrencyOverride;
+}
 
 export function makeId(prefix = 'id'): string {
   seq += 1;
@@ -14,15 +26,32 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export function formatMoney(amount: number, currency = 'USD'): string {
+export function formatMoney(amount: number, currency = 'INR', forceExactCurrency = false): string {
+  const baseCurrency = (currency || 'INR').toUpperCase();
+  const targetCurrency =
+    !forceExactCurrency && activeDisplayCurrencyOverride
+      ? activeDisplayCurrencyOverride
+      : baseCurrency;
+
+  const isValidCode = /^[A-Z]{3}$/.test(baseCurrency) && /^[A-Z]{3}$/.test(targetCurrency);
+  if (!isValidCode) {
+    return `${baseCurrency} ${Math.round(amount || 0).toLocaleString()}`;
+  }
+
+  const finalAmount =
+    targetCurrency !== baseCurrency
+      ? convertCurrency(amount || 0, baseCurrency, targetCurrency, getCachedFxRates())
+      : amount || 0;
+
+  const locale = targetCurrency === 'INR' ? 'en-IN' : undefined;
   try {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat(locale, {
       style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(amount || 0);
+      currency: targetCurrency,
+      maximumFractionDigits: targetCurrency === 'INR' || targetCurrency === 'JPY' || Math.abs(finalAmount) >= 1000 ? 0 : 2,
+    }).format(finalAmount);
   } catch {
-    return `${currency} ${Math.round(amount || 0).toLocaleString()}`;
+    return `${targetCurrency} ${Math.round(finalAmount).toLocaleString(locale)}`;
   }
 }
 

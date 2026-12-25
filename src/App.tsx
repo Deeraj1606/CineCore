@@ -1,13 +1,16 @@
 import { ComponentType, Suspense, lazy, useEffect, useState } from 'react';
 import { AuthGate } from './components/auth/AuthGate';
+import { OnboardingModal } from './components/auth/OnboardingModal';
 import { ProfileModal } from './components/auth/ProfileModal';
 import { CinemaLoader } from './components/common/CinemaLoader';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { AppShell } from './components/layout/AppShell';
 import { CommandPalette } from './components/layout/CommandPalette';
+import { useAccessStore } from './store/useAccessStore';
 import { useAuthStore } from './store/useAuthStore';
 import { useCineCoreStore } from './store/useCineCoreStore';
 import { NavPage } from './types/cinecore';
+import { ROLE_META, canAccessPage } from './utils/rbac';
 import {
   getSavedScrollPosition,
   isValidHub,
@@ -47,6 +50,8 @@ const pageLoaders: Record<NavPage, () => Promise<{ default: ComponentType }>> = 
   ai: () => import('./components/views/AiStudioView').then((m) => ({ default: m.AiStudioView })),
   storyboards: () => import('./components/views/StoryboardsView').then((m) => ({ default: m.StoryboardsView })),
   vault: () => import('./components/views/VaultView').then((m) => ({ default: m.VaultView })),
+  settings: () => import('./components/views/SettingsView').then((m) => ({ default: m.SettingsView })),
+  access: () => import('./components/views/AccessControlView').then((m) => ({ default: m.AccessControlView })),
 };
 
 const pageComponents: Record<NavPage, ComponentType> = {
@@ -80,6 +85,8 @@ const pageComponents: Record<NavPage, ComponentType> = {
   ai: lazy(pageLoaders.ai),
   storyboards: lazy(pageLoaders.storyboards),
   vault: lazy(pageLoaders.vault),
+  settings: lazy(pageLoaders.settings),
+  access: lazy(pageLoaders.access),
 };
 
 // Immediately warm the exact target page chunk in parallel with Auth on boot
@@ -95,6 +102,47 @@ function ViewFallback() {
 
 function ActivePageRouter() {
   const activePage = useCineCoreStore((s) => s.activePage);
+  const setActivePage = useCineCoreStore((s) => s.setActivePage);
+  const activeRole = useAccessStore((s) => s.activeRole);
+  const activePermissions = useAccessStore((s) => s.activePermissions);
+  const allowed = canAccessPage(activePage, activeRole, activePermissions);
+
+  if (!allowed) {
+    const meta = ROLE_META[activeRole];
+    return (
+      <div className="min-h-[65vh] flex items-center justify-center p-6 animate-enter">
+        <div className="max-w-md w-full text-center rounded-3xl border border-[var(--border-strong)] apple-glass p-8 space-y-4">
+          <div
+            className="inline-flex px-3 py-1 rounded-full text-[10.5px] font-mono-ui font-bold uppercase tracking-wider text-white"
+            style={{ backgroundColor: meta.accent }}
+          >
+            {meta.label} · Restricted
+          </div>
+          <h2 className="font-display text-2xl text-[var(--ink-primary)]">Department Access Only</h2>
+          <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+            This section is restricted for your current role (<strong>{meta.label}</strong>). Ask the Director inside Access Control if your assignment requires access.
+          </p>
+          <div className="pt-2 flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActivePage(meta.defaultPage)}
+              className="px-4 py-2 rounded-xl accent-gradient-bg text-white text-xs font-semibold cursor-pointer"
+            >
+              Go to {meta.shortLabel} Home
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePage('settings')}
+              className="px-4 py-2 rounded-xl border border-[var(--border-strong)] text-xs font-semibold text-[var(--ink-primary)] cursor-pointer"
+            >
+              Settings
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const Page = pageComponents[activePage];
   return <Page />;
 }
@@ -241,9 +289,16 @@ export default function App() {
     const unsub = initAuthListener(
       (signedInUser) => {
         hydrateForUser(signedInUser.uid);
+        void useAccessStore.getState().hydrateAccessForUser(
+          signedInUser.uid,
+          signedInUser.email || '',
+          signedInUser.displayName || '',
+          signedInUser.photoURL || null
+        );
       },
       () => {
         resetForSignOut({ explicit: false });
+        useAccessStore.getState().resetAccessOnSignOut();
       }
     );
     return () => unsub();
@@ -277,6 +332,7 @@ export default function App() {
     <>
       <AuthGate>
         <AppContent />
+        <OnboardingModal />
       </AuthGate>
       <CinemaLoader
         variant="fullscreen"

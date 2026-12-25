@@ -115,6 +115,8 @@ export function CommandPalette() {
       { id: 'schedule', label: 'Stripboards & Call Sheets', icon: CalendarDays },
       { id: 'budget', label: 'Live Production Budget', icon: DollarSign },
       { id: 'vault', label: 'Tasks, Continuity & Vault', icon: HardDrive },
+      { id: 'access', label: 'Access Control & Join Codes', icon: UserCheck },
+      { id: 'settings', label: 'Settings (Currency, Language, Profile)', icon: Clapperboard },
     ];
     for (const pg of pages) {
       list.push({ id: `pg_${pg.id}`, label: pg.label, sub: 'Go to page', group: 'Navigate', icon: pg.icon, onSelect: close(() => setActivePage(pg.id)) });

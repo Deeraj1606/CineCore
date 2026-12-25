@@ -32,17 +32,21 @@ import {
   Plus,
   Redo2,
   Search,
+  Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
   Undo2,
   UserCheck,
   Users,
 } from 'lucide-react';
+import { useAccessStore } from '../../store/useAccessStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useActiveProject, useCineCoreStore } from '../../store/useCineCoreStore';
 import { NavPage, PaletteId } from '../../types/cinecore';
 import { computeProjectAnalytics } from '../../utils/analytics';
 import { formatMoney } from '../../utils/id';
+import { ROLE_META, canAccessHub, canAccessPage } from '../../utils/rbac';
 import { formatEighths, getSceneEighths } from '../../utils/screenplay';
 import { Button, Input, Modal, ProgressBar } from '../common/ui';
 
@@ -202,8 +206,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const authProfile = useAuthStore((s) => s.profile);
   const authUser = useAuthStore((s) => s.user);
   const setProfileModalOpen = useAuthStore((s) => s.setProfileModalOpen);
+  const accessProfile = useAccessStore((s) => s.profile);
+  const activeRole = useAccessStore((s) => s.activeRole);
+  const activePermissions = useAccessStore((s) => s.activePermissions);
+  const setActiveProjectRole = useAccessStore((s) => s.setActiveProjectRole);
+  const roleMeta = ROLE_META[activeRole];
+  const isPreviewingRole =
+    (accessProfile?.role || 'director') === 'director' &&
+    project._isOwner !== false &&
+    activeRole !== 'director';
 
-  const [secondaryOpen, setSecondaryOpen] = useState(true);
+  const [secondaryOpen, setSecondaryOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [newProjModal, setNewProjModal] = useState(false);
@@ -221,10 +236,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [paletteOpen, projectMenuOpen]);
 
+  const visibleWorkspaces = useMemo(
+    () =>
+      WORKSPACES.filter((w) => canAccessHub(w.id, activeRole, activePermissions)).map((w) => ({
+        ...w,
+        tabs: w.tabs.filter((t) => canAccessPage(t.id, activeRole, activePermissions)),
+      })),
+    [activeRole, activePermissions]
+  );
+
   const activeWorkspace =
-    activePage === 'workspace_hub'
-      ? WORKSPACES.find((w) => w.id === activeHubWorkspace) || WORKSPACES[0]
-      : getWorkspaceForPage(activePage);
+    (activePage === 'workspace_hub'
+      ? visibleWorkspaces.find((w) => w.id === activeHubWorkspace)
+      : visibleWorkspaces.find((w) => w.tabs.some((t) => t.id === activePage))) ||
+    visibleWorkspaces[0] || {
+      ...getWorkspaceForPage(activePage),
+      tabs: [],
+    };
   const criticalCount = analytics.warnings.filter((w) => w.severity === 'critical').length;
   const warningCount = analytics.warnings.filter((w) => w.severity === 'warning').length;
 
@@ -290,6 +318,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return formatMoney(analytics.budget.grandTotalEst, project.meta.currency);
       case 'vault':
         return `${project.tasks.filter((t) => t.status !== 'done').length}`;
+      case 'settings':
+        return 'Prefs';
+      case 'access':
+        return roleMeta.shortLabel;
     }
   };
 
@@ -320,9 +352,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <div className="w-6 h-px bg-[var(--border-strong)]" />
 
-            {/* 5 Workspace Mode Icons */}
+            {/* 5 Workspace Mode Icons (strictly filtered by active Role!) */}
             <nav className="flex flex-col items-center gap-1.5 w-full">
-              {WORKSPACES.map((ws) => {
+              {visibleWorkspaces.map((ws) => {
                 const Icon = ws.icon;
                 const active = ws.id === activeWorkspace.id;
                 const hasAlert = ws.id === 'shoot' && criticalCount > 0;
@@ -446,6 +478,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               title="Spotlight Search (⌘K)"
             >
               <Search className="w-4 h-4" />
+            </button>
+            {(activePermissions.accessControl || activePermissions.inviteCodeManage) && (
+              <button
+                onClick={() => setActivePage('access')}
+                className={`w-10 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
+                  activePage === 'access'
+                    ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                    : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+                }`}
+                title="Access Control & Join Codes"
+                aria-label="Access Control"
+              >
+                <ShieldCheck className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              onClick={() => setActivePage('settings')}
+              className={`w-10 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
+                activePage === 'settings'
+                  ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+              }`}
+              title="Settings (Currency, Language, Profile)"
+              aria-label="Settings"
+            >
+              <Settings className="w-4 h-4" />
             </button>
             <button
               onClick={toggleTheme}
@@ -894,6 +952,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {/* Right: Controls */}
             <div className="flex items-center gap-1.5 shrink-0">
+              {isPreviewingRole ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveProjectRole('director');
+                    setActivePage('access');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono-ui font-bold uppercase tracking-wider text-white cursor-pointer hover:opacity-90 whitespace-nowrap"
+                  style={{ backgroundColor: roleMeta.accent }}
+                  title="Exit role preview and return to Director 100%"
+                >
+                  <span>{roleMeta.shortLabel}</span>
+                  <span className="opacity-85">· Exit</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActivePage(
+                      activePermissions.accessControl || activePermissions.inviteCodeManage ? 'access' : 'settings'
+                    )
+                  }
+                  className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-mono-ui font-bold uppercase tracking-wider text-white cursor-pointer hover:opacity-90 whitespace-nowrap"
+                  style={{ backgroundColor: roleMeta.accent }}
+                  title="Current role — click to manage Access Control or Settings"
+                >
+                  {roleMeta.shortLabel}
+                </button>
+              )}
               <span
                 className="hidden xl:inline-flex items-center gap-1.5 font-mono-ui text-[10px] px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
                 title="Local auto-save"
@@ -944,6 +1031,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Search className="w-3.5 h-3.5" />
               </button>
+              {authUser && (
+                <button
+                  type="button"
+                  onClick={() => setActivePage('settings')}
+                  className="md:hidden p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  aria-label="Settings"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+              )}
               {authUser && (
                 <button
                   type="button"
@@ -998,13 +1095,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Scrollable Workspace Content */}
         <main data-scroll-key={`main:${activePage}`} className="flex-1 min-h-0 overflow-auto relative">{children}</main>
 
-        {/* Phone Bottom Navigation Dock (native 5-stage tab bar < 768px) */}
+        {/* Phone Bottom Navigation Dock (role-filtered stage bar < 768px) */}
         {!focusMode && (
           <nav
             aria-label="Studio stages"
-            className="no-print md:hidden shrink-0 border-t border-[var(--border-subtle)] apple-glass grid grid-cols-5 gap-1 px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] z-30"
+            className="no-print md:hidden shrink-0 border-t border-[var(--border-subtle)] apple-glass flex items-center justify-around gap-1 px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] z-30"
           >
-            {WORKSPACES.map((ws) => {
+            {visibleWorkspaces.map((ws) => {
               const Icon = ws.icon;
               const active = ws.id === activeWorkspace.id;
               const hasAlert = ws.id === 'shoot' && criticalCount > 0;
@@ -1013,7 +1110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={ws.id}
                   type="button"
                   onClick={() => openWorkspaceHub(ws.id)}
-                  className={`relative min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-all cursor-pointer ${
+                  className={`relative flex-1 min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-all cursor-pointer ${
                     active ? 'text-white shadow-sm' : 'text-[var(--ink-secondary)]'
                   }`}
                   style={active ? { backgroundColor: ws.accent } : undefined}

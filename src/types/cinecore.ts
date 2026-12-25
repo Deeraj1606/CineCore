@@ -32,7 +32,9 @@ export type NavPage =
   | 'media'
   | 'schedule'
   | 'budget'
-  | 'vault';
+  | 'vault'
+  | 'settings'
+  | 'access';
 
 export type ScriptElementType =
   | 'scene_heading'
@@ -555,6 +557,9 @@ export interface StoryMeta {
   targetMinutes: number;
   aspectRatio: string;
   currency: string;
+  lifecycleStage?: 'development' | 'pre_production' | 'production' | 'post_production' | 'marketing_release' | 'promotional';
+  mainDraftId?: string | null;
+  mainDraftLocked?: boolean;
   writtenBy: string;
   director: string;
   producer: string;
@@ -731,6 +736,10 @@ export interface CineCoreProject {
   customLinks?: DynamicLink[];
   /** Persisted draggable node positions on the Dynamic Links board ("kind:id" -> {x, y}) */
   customLinkPositions?: Record<string, { x: number; y: number }>;
+  /** Server-attached RBAC metadata for shared member projects (never persisted back inside data JSON) */
+  _accessRole?: string;
+  _accessPerms?: Record<string, boolean>;
+  _isOwner?: boolean;
 }
 
 export type WorkspaceHubId = 'write' | 'chars' | 'insights' | 'produce' | 'shoot';

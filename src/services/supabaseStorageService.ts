@@ -44,10 +44,13 @@ export async function upsertCloudProject(ownerId: string, project: CineCoreProje
   const eighths = project.scenes.reduce((sum, sc) => sum + getSceneEighths(sc), 0);
   const estimatedPages = Math.round((eighths / 8) * 10) / 10;
 
+  // Strip server-managed access metadata before sending project JSON back to Postgres
+  const { _accessRole: _r, _accessPerms: _p, _isOwner: _o, ...cleanProject } = project;
+
   await callCineCoreSync(
     'upsert_project',
     {
-      project,
+      project: cleanProject,
       sceneCount: project.scenes.length,
       wordCount,
       estimatedPages,

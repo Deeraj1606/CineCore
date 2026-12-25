@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Send, Sparkles, X } from 'lucide-react';
+import { useAccessStore } from '../../store/useAccessStore';
 import { parseVoiceInput, VoiceCommandResult } from '../../utils/screenplay';
 import { Button, Select } from '../common/ui';
 
@@ -39,8 +40,11 @@ export function DictationDock({
   onPlainText?: (text: string) => void;
   onClose: () => void;
 }) {
+  const preferredLanguage = useAccessStore((s) => s.preferredLanguage);
   const [listening, setListening] = useState(false);
-  const [lang, setLang] = useState('en-US');
+  const [lang, setLang] = useState(() =>
+    LANGUAGES.some((l) => l.code === preferredLanguage) ? preferredLanguage : 'en-IN'
+  );
   const [interim, setInterim] = useState('');
   const [lastFinal, setLastFinal] = useState('');
   const [statusMsg, setStatusMsg] = useState('');

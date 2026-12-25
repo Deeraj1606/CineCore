@@ -34,6 +34,8 @@ const VALID_PAGES = new Set<NavPage>([
   'schedule',
   'budget',
   'vault',
+  'settings',
+  'access',
 ]);
 
 const VALID_HUBS = new Set<WorkspaceHubId>(['write', 'chars', 'insights', 'produce', 'shoot']);

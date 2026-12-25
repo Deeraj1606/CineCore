@@ -5,22 +5,27 @@ import {
   FileText,
   Film,
   FolderOpen,
+  KeyRound,
   Megaphone,
   Moon,
   MoreHorizontal,
   Plus,
   Search,
+  Settings,
   Sun,
   Theater,
   Trash2,
   Tv,
   Video,
 } from 'lucide-react';
+import { useAccessStore } from '../../store/useAccessStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCineCoreStore } from '../../store/useCineCoreStore';
+import { StudioRole } from '../../types/access';
 import { CineCoreProject, ProjectFormat } from '../../types/cinecore';
+import { ROLE_LIST, ROLE_META } from '../../utils/rbac';
 import { formatEighths, getSceneEighths } from '../../utils/screenplay';
-import { Badge, Button, Card, Field, Input, Modal, Textarea } from '../common/ui';
+import { Badge, Button, Card, Field, Input, Modal, Select, Textarea } from '../common/ui';
 
 const FORMAT_OPTIONS: Array<{
   id: ProjectFormat;
@@ -72,10 +77,18 @@ export function ProjectsHubView() {
   const authUser = useAuthStore((s) => s.user);
   const authProfile = useAuthStore((s) => s.profile);
   const setProfileModalOpen = useAuthStore((s) => s.setProfileModalOpen);
+  const requestJoin = useAccessStore((s) => s.requestJoin);
+  const activeRole = useAccessStore((s) => s.activeRole);
+  const showToast = useCineCoreStore((s) => s.showToast);
 
   const [formatFilter, setFormatFilter] = useState<'all' | ProjectFormat>('all');
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [joinCode, setJoinCode] = useState('');
+  const [joinRole, setJoinRole] = useState<StudioRole>(activeRole === 'director' ? 'ad_chief' : activeRole);
+  const [joinNote, setJoinNote] = useState('');
+  const [joining, setJoining] = useState(false);
   const [openCardMenu, setOpenCardMenu] = useState<string | null>(null);
 
   useEffect(() => {
@@ -156,8 +169,8 @@ export function ProjectsHubView() {
           />
           <div className="min-w-0">
             <div className="font-display text-2xl leading-none tracking-wide">cinecore</div>
-            <div className="font-mono-ui text-[8.5px] sm:text-[9px] uppercase tracking-[0.18em] sm:tracking-[0.22em] text-[var(--ink-muted)] whitespace-nowrap truncate">
-              projects &amp; writer studio
+            <div className="font-mono-ui text-[8.5px] sm:text-[9px] uppercase tracking-[0.16em] sm:tracking-[0.22em] text-[var(--ink-muted)] whitespace-nowrap">
+              <span className="hidden sm:inline">projects &amp; </span>writer studio
             </div>
           </div>
         </div>
@@ -168,6 +181,14 @@ export function ProjectsHubView() {
               Saved
             </Badge>
           )}
+          <button
+            type="button"
+            onClick={() => setActivePage('settings')}
+            aria-label="Open Settings"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer focus-ring"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={toggleTheme}
@@ -208,6 +229,9 @@ export function ProjectsHubView() {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <Button variant="secondary" size="md" onClick={() => setJoinOpen(true)}>
+                <KeyRound className="w-4 h-4 text-[var(--accent-amber)]" /> Join with Code
+              </Button>
               <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
                 <Plus className="w-4 h-4" /> New Project
               </Button>
@@ -508,6 +532,66 @@ export function ProjectsHubView() {
             </Button>
             <Button type="submit" variant="primary" size="lg">
               <Plus className="w-4 h-4" /> Create {getFormatMeta(newFormat).label}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      {/* Join Film by Secret Code Modal (project title stays strictly hidden until approved!) */}
+      <Modal
+        open={joinOpen}
+        onClose={() => setJoinOpen(false)}
+        title="Join a Film with Secret Code"
+        subtitle="Project titles remain hidden until the Director or Producer approves your request."
+        width="max-w-md"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!joinCode.trim()) return;
+            setJoining(true);
+            try {
+              await requestJoin({
+                secretCode: joinCode.trim(),
+                requestedRole: joinRole,
+                specialty: '',
+                message: joinNote.trim(),
+              });
+              showToast('Request sent — waiting for Director or Producer approval.', 'success');
+              setJoinCode('');
+              setJoinNote('');
+              setJoinOpen(false);
+            } catch (err) {
+              showToast(err instanceof Error ? err.message : 'Invalid or paused secret code.', 'warn');
+            } finally {
+              setJoining(false);
+            }
+          }}
+          className="space-y-3.5"
+        >
+          <Field label="Secret Project Code">
+            <Input
+              required
+              autoFocus
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              placeholder="CC-XXXX-XXXX"
+              className="font-mono-ui tracking-widest"
+            />
+          </Field>
+          <Field label="Requested Role">
+            <Select className="w-full" value={joinRole} onChange={(e) => setJoinRole(e.target.value as StudioRole)}>
+              {ROLE_LIST.filter((r) => r !== 'director').map((r) => (
+                <option key={r} value={r}>{ROLE_META[r].label} — {ROLE_META[r].department}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Note for Director / Producer (optional)">
+            <Textarea rows={2} value={joinNote} onChange={(e) => setJoinNote(e.target.value)} placeholder="Your task or availability…" />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setJoinOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={joining || !joinCode.trim()}>
+              {joining ? 'Sending…' : 'Request Access'}
             </Button>
           </div>
         </form>

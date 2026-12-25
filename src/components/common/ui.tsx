@@ -241,7 +241,7 @@ export function Field({
 }) {
   return (
     <label className={`block space-y-1.5 ${className}`}>
-      <span className="font-mono-ui text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+      <span className="block font-mono-ui text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
         {label}
       </span>
       {children}

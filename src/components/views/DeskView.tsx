@@ -24,17 +24,24 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { useAccessStore } from '../../store/useAccessStore';
 import { useActiveProject, useCineCoreStore } from '../../store/useCineCoreStore';
+import { NavPage } from '../../types/cinecore';
 import { computeProjectAnalytics } from '../../utils/analytics';
 import { formatMoney, formatTimeAgo } from '../../utils/id';
+import { canAccessPage, ROLE_META } from '../../utils/rbac';
 import { formatEighths } from '../../utils/screenplay';
 import { Badge, Button, Card, StatCard } from '../common/ui';
 
 export function DeskView() {
   const project = useActiveProject();
   const { setActivePage, setSelectedSceneId, navigateToEntity } = useCineCoreStore();
+  const activeRole = useAccessStore((s) => s.activeRole);
+  const activePermissions = useAccessStore((s) => s.activePermissions);
   const analytics = useMemo(() => computeProjectAnalytics(project), [project]);
   const [deskTab, setDeskTab] = useState<'overview' | 'insights'>('overview');
+
+  const canSeePage = (id: NavPage) => canAccessPage(id, activeRole, activePermissions);
 
   const urgentWarnings = analytics.warnings
     .filter((w) => w.severity !== 'info')
@@ -71,7 +78,9 @@ export function DeskView() {
               </div>
             )}
             <p className="text-[13.5px] text-[var(--ink-secondary)] leading-relaxed pt-1">
-              {project.meta.logline || 'Write your logline inside Story & Prose Studio to anchor every scene and pitch.'}
+              {canSeePage('story')
+                ? project.meta.logline || 'Write your logline inside Story & Prose Studio to anchor every scene and pitch.'
+                : `${ROLE_META[activeRole].label} view — schedule, cast, locations, and production details scoped for your department.`}
             </p>
           </div>
 
@@ -111,12 +120,16 @@ export function DeskView() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <Button variant="primary" size="lg" onClick={() => setActivePage('screenplay')}>
-                <Clapperboard className="w-4 h-4" /> Screenplay
-              </Button>
-              <Button variant="secondary" size="lg" onClick={() => setActivePage('writer')}>
-                <BookOpen className="w-4 h-4" /> Documents
-              </Button>
+              {canSeePage('screenplay') && (
+                <Button variant="primary" size="lg" onClick={() => setActivePage('screenplay')}>
+                  <Clapperboard className="w-4 h-4" /> Screenplay
+                </Button>
+              )}
+              {canSeePage('writer') && (
+                <Button variant="secondary" size="lg" onClick={() => setActivePage('writer')}>
+                  <BookOpen className="w-4 h-4" /> Documents
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -126,7 +139,7 @@ export function DeskView() {
           <div className="inline-flex rounded-xl bg-[var(--bg-subtle)] p-0.5">
             {(
               [
-                ['overview', 'All Stages & Tools (30)'],
+                ['overview', 'Your Stage Tools'],
                 ['insights', `Analytics & Alerts${urgentWarnings.length > 0 ? ` (${urgentWarnings.length})` : ''}`],
               ] as const
             ).map(([id, label]) => (
@@ -165,54 +178,66 @@ export function DeskView() {
       {deskTab === 'overview' && (
       <>
       <section className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3.5">
-        <StatCard
-          label="Pages"
-          value={formatEighths(analytics.totalEighths)}
-          sub={`~${analytics.estimatedMinutes} min · ${analytics.totalWords.toLocaleString()} words`}
-          accent="#c84b31"
-          icon={<Clapperboard className="w-4 h-4" />}
-          onClick={() => setActivePage('screenplay')}
-        />
-        <StatCard
-          label="Scenes"
-          value={analytics.totalScenes}
-          sub={`${analytics.intCount} INT · ${analytics.extCount} EXT · ${analytics.nightCount} NGT`}
-          accent="#1e656d"
-          icon={<Layers className="w-4 h-4" />}
-          onClick={() => setActivePage('breakdown')}
-        />
-        <StatCard
-          label="Characters"
-          value={project.characters.length}
-          sub={`${project.actors.filter((a) => a.status === 'confirmed').length} cast confirmed`}
-          accent="#c98512"
-          icon={<Users className="w-4 h-4" />}
-          onClick={() => setActivePage('characters')}
-        />
-        <StatCard
-          label="Assets"
-          value={project.props.length}
-          sub={`${project.props.filter((p) => ['acquired', 'on_set', 'wrapped'].includes(p.status)).length} ready on set`}
-          accent="#6b4e96"
-          icon={<Package className="w-4 h-4" />}
-          onClick={() => setActivePage('props')}
-        />
-        <StatCard
-          label="Locations"
-          value={project.locations.length}
-          sub={`${project.locations.filter((l) => l.permitStatus === 'approved' || l.permitStatus === 'locked').length} permits locked`}
-          accent="#2f7454"
-          icon={<MapPin className="w-4 h-4" />}
-          onClick={() => setActivePage('locations')}
-        />
-        <StatCard
-          label="Est. Budget"
-          value={formatMoney(analytics.budget.grandTotalEst, project.meta.currency)}
-          sub={`Actual: ${formatMoney(analytics.budget.totalActual, project.meta.currency)}`}
-          accent="#b83b5e"
-          icon={<DollarSign className="w-4 h-4" />}
-          onClick={() => setActivePage('budget')}
-        />
+        {canSeePage('screenplay') && (
+          <StatCard
+            label="Pages"
+            value={formatEighths(analytics.totalEighths)}
+            sub={`~${analytics.estimatedMinutes} min · ${analytics.totalWords.toLocaleString()} words`}
+            accent="#c84b31"
+            icon={<Clapperboard className="w-4 h-4" />}
+            onClick={() => setActivePage('screenplay')}
+          />
+        )}
+        {canSeePage('breakdown') && (
+          <StatCard
+            label="Scenes"
+            value={analytics.totalScenes}
+            sub={`${analytics.intCount} INT · ${analytics.extCount} EXT · ${analytics.nightCount} NGT`}
+            accent="#1e656d"
+            icon={<Layers className="w-4 h-4" />}
+            onClick={() => setActivePage('breakdown')}
+          />
+        )}
+        {canSeePage('characters') && (
+          <StatCard
+            label="Characters"
+            value={project.characters.length}
+            sub={`${project.actors.filter((a) => a.status === 'confirmed').length} cast confirmed`}
+            accent="#c98512"
+            icon={<Users className="w-4 h-4" />}
+            onClick={() => setActivePage('characters')}
+          />
+        )}
+        {canSeePage('props') && (
+          <StatCard
+            label="Assets"
+            value={project.props.length}
+            sub={`${project.props.filter((p) => ['acquired', 'on_set', 'wrapped'].includes(p.status)).length} ready on set`}
+            accent="#6b4e96"
+            icon={<Package className="w-4 h-4" />}
+            onClick={() => setActivePage('props')}
+          />
+        )}
+        {canSeePage('locations') && (
+          <StatCard
+            label="Locations"
+            value={project.locations.length}
+            sub={`${project.locations.filter((l) => l.permitStatus === 'approved' || l.permitStatus === 'locked').length} permits locked`}
+            accent="#2f7454"
+            icon={<MapPin className="w-4 h-4" />}
+            onClick={() => setActivePage('locations')}
+          />
+        )}
+        {canSeePage('budget') && (
+          <StatCard
+            label="Est. Budget"
+            value={formatMoney(analytics.budget.grandTotalEst, project.meta.currency)}
+            sub={`Actual: ${formatMoney(analytics.budget.totalActual, project.meta.currency)}`}
+            accent="#b83b5e"
+            icon={<DollarSign className="w-4 h-4" />}
+            onClick={() => setActivePage('budget')}
+          />
+        )}
       </section>
 
       {/* Complete 5-Stage Production Pipeline Matrix (Every Module 1-Click Away) */}
@@ -291,7 +316,10 @@ export function DeskView() {
                 { id: 'sides', label: 'Daily Sides', meta: `${project.scenes.length} sc`, icon: Clapperboard },
               ],
             },
-          ].map((row) => (
+          ].map((row) => ({
+            ...row,
+            tools: row.tools.filter((tool) => canSeePage(tool.id as NavPage)),
+          })).filter((row) => row.tools.length > 0).map((row) => (
             <div
               key={row.stage}
               className="flex flex-col md:flex-row rounded-2xl overflow-hidden border border-[var(--border-subtle)] apple-glass"
@@ -437,7 +465,7 @@ export function DeskView() {
               { id: 'props', title: 'Props & Assets', desc: 'Inventory, status, check-in/out & continuity', count: `${project.props.length} items`, icon: Package, color: '#f59e0b', color2: '#fbbf24' },
               { id: 'cast', title: 'Cast & Crew', desc: 'Actors, conflicts, departments & rates', count: `${project.actors.length + project.crew.length} people`, icon: UserCheck, color: '#10b981', color2: '#34d399' },
               { id: 'schedule', title: 'Stripboard & Calls', desc: 'Drag scenes by day & print call sheets', count: `${project.shootDays.length} days`, icon: CalendarDays, color: '#e11d74', color2: '#fb7185' },
-            ].map((tile) => {
+            ].filter((tile) => canSeePage(tile.id as NavPage)).map((tile) => {
               const Icon = tile.icon;
               return (
                 <Card

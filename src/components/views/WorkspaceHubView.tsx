@@ -31,10 +31,12 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { useAccessStore } from '../../store/useAccessStore';
 import { useActiveProject, useCineCoreStore } from '../../store/useCineCoreStore';
 import { NavPage, PaletteId, WorkspaceHubId } from '../../types/cinecore';
 import { computeProjectAnalytics } from '../../utils/analytics';
 import { formatMoney } from '../../utils/id';
+import { canAccessHub, canAccessPage } from '../../utils/rbac';
 import { formatEighths } from '../../utils/screenplay';
 import { Badge, Button, Card } from '../common/ui';
 
@@ -74,6 +76,8 @@ export function WorkspaceHubView() {
     setPalette,
     toggleTheme,
   } = useCineCoreStore();
+  const activeRole = useAccessStore((s) => s.activeRole);
+  const activePermissions = useAccessStore((s) => s.activePermissions);
   const analytics = useMemo(() => computeProjectAnalytics(project), [project]);
 
   const hubs = useMemo<
@@ -176,6 +180,23 @@ export function WorkspaceHubView() {
   );
 
   const cur = hubs[activeHubWorkspace] || hubs.write;
+  const visibleTiles = useMemo(
+    () => cur.tiles.filter((tile) => canAccessPage(tile.id, activeRole, activePermissions)),
+    [cur.tiles, activeRole, activePermissions]
+  );
+  const visibleStageTabs = useMemo(
+    () =>
+      (
+        [
+          ['write', 'Write'],
+          ['chars', 'Breakdown'],
+          ['insights', 'Visualize'],
+          ['produce', 'Plan'],
+          ['shoot', 'Shoot'],
+        ] as const
+      ).filter(([id]) => canAccessHub(id, activeRole, activePermissions)),
+    [activeRole, activePermissions]
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 py-6 space-y-6 animate-enter">
@@ -198,7 +219,7 @@ export function WorkspaceHubView() {
                 {cur.eyebrow}
               </span>
               <span className="font-mono-ui text-[10.5px] text-[var(--ink-muted)]">
-                {cur.tiles.length} dedicated tools
+                {visibleTiles.length} dedicated tools
               </span>
             </div>
             <h1 className="font-display text-3xl sm:text-4xl text-[var(--ink-primary)]">
@@ -210,15 +231,7 @@ export function WorkspaceHubView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ['write', 'Write'],
-                ['chars', 'Breakdown'],
-                ['insights', 'Visualize'],
-                ['produce', 'Plan'],
-                ['shoot', 'Shoot'],
-              ] as const
-            ).map(([id, label]) => (
+            {visibleStageTabs.map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -238,7 +251,7 @@ export function WorkspaceHubView() {
 
       {/* Subdivision Cards Grid */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {cur.tiles.map((tile) => {
+        {visibleTiles.map((tile) => {
           const Icon = tile.icon;
           return (
             <Card
