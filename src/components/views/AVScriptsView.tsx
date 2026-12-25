@@ -325,7 +325,7 @@ export function AVScriptsView() {
                 <MediaGallery
                   entityKind="av_script"
                   entityId={active.id}
-                  title="AV Reference Cuts, Audio & Graphics (Supabase)"
+                  title="AV Reference Cuts, Audio & Graphics"
                   accept="image/*,audio/*,application/pdf"
                 />
               </div>

@@ -10,8 +10,8 @@ export const GEMINI_MODEL_OPTIONS: Array<{ id: string; label: string; note: stri
   { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', note: 'Stronger reasoning & structure' },
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', note: 'Latest general model' },
 ];
-const STORAGE_KEY = 'cinecore_gemini_api_key';
-const MODEL_STORAGE_KEY = 'cinecore_gemini_model';
+const STORAGE_KEY = 'cinecore_ai_key';
+const MODEL_STORAGE_KEY = 'cinecore_ai_model';
 
 export function getGeminiModel(): string {
   try {
@@ -84,7 +84,7 @@ export function getGeminiApiKey(): string {
   const envKey = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim();
   if (envKey) return envKey;
   try {
-    return (localStorage.getItem(STORAGE_KEY) || '').trim();
+    return (sessionStorage.getItem(STORAGE_KEY) || '').trim();
   } catch {
     return '';
   }
@@ -102,9 +102,9 @@ export function setGeminiApiKey(key: string): void {
   try {
     const trimmed = key.trim();
     if (trimmed) {
-      localStorage.setItem(STORAGE_KEY, trimmed);
+      sessionStorage.setItem(STORAGE_KEY, trimmed);
     } else {
-      localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(STORAGE_KEY);
     }
   } catch {
     // ignore storage errors

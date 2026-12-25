@@ -89,7 +89,7 @@ export function BudgetView() {
         </Card>
 
         <Card className="lg:col-span-5 p-6 space-y-4">
-          <h2 className="font-display text-2xl">Live Auto-Synced Sources</h2>
+          <h2 className="font-display text-2xl">Live Connected Sources</h2>
           <div className="space-y-2.5 text-xs">
             {[
               { label: 'Cast Payroll (rates × shoot days)', val: a.budget.autoCastTotal, tone: 'primary' as const },

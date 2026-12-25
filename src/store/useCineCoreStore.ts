@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { CreateProjectOptions, createBlankProject, createDemoProject } from '../data/seedProject';
+import { CreateProjectOptions, createBlankProject } from '../data/seedProject';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
   deleteCloudDocLink,
@@ -367,7 +367,7 @@ export function createDefaultStoryFlow(): StoryFlowStage[] {
   ];
 }
 
-const initialDemo = createDemoProject();
+const initialProject = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let cloudTimer: ReturnType<typeof setTimeout> | null = null;
 let cloudRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -489,11 +489,11 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
     activePage: 'projects',
     activeHubWorkspace: 'write',
     openWorkspaceHub: (ws) => set({ activeHubWorkspace: ws, activePage: 'workspace_hub' }),
-    projects: [initialDemo],
-    activeProjectId: initialDemo.id,
-    selectedSceneId: initialDemo.scenes[0]?.id || null,
-    selectedCharacterId: initialDemo.characters[0]?.id || null,
-    selectedDocId: initialDemo.documents[0]?.id || null,
+    projects: [initialProject],
+    activeProjectId: initialProject.id,
+    selectedSceneId: initialProject.scenes[0]?.id || null,
+    selectedCharacterId: initialProject.characters[0]?.id || null,
+    selectedDocId: initialProject.documents[0]?.id || null,
     inspectorOpen: true,
     filmstripOpen: true,
     focusMode: false,
@@ -558,7 +558,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
           cloudRetryTimer = null;
         }
         set({ cloudSyncStatus: 'synced' });
-        if (!opts?.silent) get().showToast(`Synced "${proj.meta.title}" to Supabase`, 'success');
+        if (!opts?.silent) get().showToast(`Saved "${proj.meta.title}"`, 'success');
         return true;
       } catch (err: any) {
         if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid || get().activeOwnerUid !== uid) {
@@ -575,7 +575,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
           }, 6000);
         }
         if (!opts?.silent) {
-          get().showToast(err?.message || 'Supabase sync failed — check your connection and cinecore-sync bridge.', 'warn');
+          get().showToast(err?.message || 'Could not save to cloud — we will retry automatically.', 'warn');
         }
         return false;
       }
@@ -648,7 +648,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
         );
         set({ driveSyncStatus: 'synced' });
         await get().syncActiveProjectToCloud({ silent: true, projectId: proj.id, expectedUid: user.uid });
-        get().showToast(`Synced ${syncedCount} doc(s) to Google Drive + Supabase backup`, 'success');
+        get().showToast(`Updated ${syncedCount} document(s) in Google Drive`, 'success');
       } catch (err: any) {
         set({ driveSyncStatus: 'error' });
         get().showToast(err?.message || 'Google Drive sync failed. Check Drive API enablement.', 'warn');
@@ -690,12 +690,12 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
             uid
           );
           if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
-          get().showToast(`Loaded ${remote.length} project(s) from Supabase`, 'success');
+          get().showToast(`Loaded ${remote.length} project(s)`, 'success');
         } else {
           // Only seed/push projects that already belong to THIS user's isolated session
           let curProjects = get().activeOwnerUid === uid ? get().projects : [];
           if (curProjects.length === 0) {
-            curProjects = migrateDemoProjectIds([createDemoProject()]);
+            curProjects = [createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' })];
           } else if (curProjects.some((p) => p.id === 'proj_monsoon_signal')) {
             // Migrate legacy hardcoded demo ID so multiple users never collide on Postgres PK
             curProjects = migrateDemoProjectIds(curProjects);
@@ -740,7 +740,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
       } catch (err: any) {
         if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
         set({ cloudSyncStatus: 'error' });
-        get().showToast(err?.message || 'Could not pull from Supabase — check your connection and cinecore-sync bridge.', 'warn');
+        get().showToast(err?.message || 'Could not load cloud projects right now.', 'warn');
       }
     },
 
@@ -803,7 +803,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
           saveStatus: 'saved',
         });
       } else {
-        const fresh = migrateDemoProjectIds([createDemoProject()])[0];
+        const fresh = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
         set({
           hydrated: true,
           activeOwnerUid: uid,
@@ -824,7 +824,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
     resetForSignOut: () => {
       syncEpoch++;
       clearPendingTimers();
-      const blank = createDemoProject();
+      const blank = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
       set({
         activeOwnerUid: null,
         activePage: 'projects',
@@ -977,12 +977,8 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
       get().showToast(`Switched to ${target.meta.title}`, 'success');
     },
 
-    createProject: (title, mode = 'blank') => {
-      const proj = mode === 'demo' ? createDemoProject() : createBlankProject(title);
-      if (mode === 'demo' && title.trim()) {
-        proj.id = makeId('proj');
-        proj.meta.title = title.trim().toUpperCase();
-      }
+    createProject: (title) => {
+      const proj = createBlankProject(title);
       set((s) => ({
         projects: [proj, ...s.projects],
         activeProjectId: proj.id,
@@ -998,19 +994,12 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
     },
 
     createProjectWithOptions: (opts) => {
-      const mode = opts.starterMode || 'template';
+      const mode = opts.starterMode === 'blank' ? 'blank' : 'template';
       const title = (opts.title || '').trim();
-      const proj =
-        mode === 'demo'
-          ? createDemoProject()
-          : createBlankProject(title || undefined, {
-              ...opts,
-              starterMode: mode === 'blank' ? 'blank' : 'template',
-            });
-      if (mode === 'demo' && title) {
-        proj.id = makeId('proj');
-        proj.meta.title = title.toUpperCase();
-      }
+      const proj = createBlankProject(title || undefined, {
+        ...opts,
+        starterMode: mode,
+      });
       const nextPage: NavPage =
         proj.meta.format === 'General Writing'
           ? 'writer'
@@ -2105,7 +2094,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
               : p,
           { recordHistory: false }
         );
-        get().showToast(`Auto-synced latest edits for "${pulled.title || doc.title}" from Drive`, 'info');
+        get().showToast(`Updated "${pulled.title || doc.title}" from Google Drive`, 'info');
       } catch {
         // Silent in background — never disturb writing flow
       }

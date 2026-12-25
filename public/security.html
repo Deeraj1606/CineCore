@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Security &amp; Data Protection — CineCore</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+        background:
+          radial-gradient(circle at 12% 10%, rgba(255,138,0,0.16), transparent 40%),
+          radial-gradient(circle at 88% 85%, rgba(225,29,116,0.14), transparent 42%),
+          #0c0b0f;
+        color: #f0f0f5;
+        line-height: 1.65;
+      }
+      main { max-width: 780px; margin: 0 auto; padding: 48px 24px 72px; }
+      header {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        margin-bottom: 32px; padding-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.12);
+      }
+      .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 19px; color: #fff; text-decoration: none; }
+      .brand img { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(255,138,0,0.4)); }
+      a { color: #ff9c5c; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      h1 { font-size: 32px; margin: 0 0 8px; letter-spacing: -0.02em; }
+      h2 { font-size: 19px; margin: 28px 0 8px; color: #fff; }
+      p, li { color: #c4c4d0; font-size: 14.5px; }
+      ul { padding-left: 20px; }
+      .meta { color: #8c8c9c; font-size: 13px; margin-bottom: 24px; }
+      .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 16px 20px; margin: 18px 0; }
+      footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 13px; color: #8c8c9c; display: flex; gap: 18px; flex-wrap: wrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="/"><img src="/cinecore-mark.png" alt="CineCore" /> CineCore</a>
+        <a href="/">← Back to Studio</a>
+      </header>
+
+      <h1>Security &amp; Data Protection</h1>
+      <p class="meta">Effective Date: December 25, 2026 &nbsp;|&nbsp; <a href="https://cinecoreapp.netlify.app">cinecoreapp.netlify.app</a></p>
+
+      <div class="card">
+        <strong>Strict Account Isolation:</strong> Every screenplay, document, link, and uploaded image is strictly scoped to your verified account ID. No user can read, modify, or delete another user&rsquo;s projects or media.
+      </div>
+
+      <h2>1. Password &amp; Authentication Protection</h2>
+      <ul>
+        <li>Passwords are never processed, logged, or stored by CineCore in plaintext. Authentication uses industry-standard salted cryptographic password hashing and OAuth 2.0 via Google&rsquo;s identity infrastructure.</li>
+        <li>Session tokens are short-lived, cryptographically signed (RS256), and verified on every cloud request before any data is returned or modified.</li>
+        <li>Google Drive OAuth tokens are kept strictly in active memory and are <strong>never</strong> written to <code>localStorage</code> or IndexedDB.</li>
+      </ul>
+
+      <h2>2. Transport &amp; Browser Hardening</h2>
+      <ul>
+        <li>All traffic is enforced over HTTPS with HSTS preloading (<code>Strict-Transport-Security</code>).</li>
+        <li>Production headers enforce strict Content Security Policy (<code>CSP</code>), clickjacking protection (<code>X-Frame-Options: DENY</code>, <code>frame-ancestors 'none'</code>), MIME sniffing protection (<code>X-Content-Type-Options: nosniff</code>), and <code>Referrer-Policy: strict-origin-when-cross-origin</code>.</li>
+        <li>Rich-text documents and imported HTML are sanitized before rendering or exporting to prevent cross-site scripting (XSS).</li>
+      </ul>
+
+      <h2>3. Storage &amp; Upload Security</h2>
+      <ul>
+        <li>Uploaded images, storyboards, and audio live in private storage buckets accessed only via short-lived signed URLs issued after verifying project ownership.</li>
+        <li>File uploads enforce strict size limits (25 MB per file), safe path normalization, and block executable/scriptable types (including SVG scripts).</li>
+        <li>Deleting a project removes all associated cloud records and uploaded media files.</li>
+      </ul>
+
+      <h2>4. Optional AI Key Safety</h2>
+      <ul>
+        <li>AI features remain locked until unlocked in the active session and only transmit scene text when explicitly invoked.</li>
+        <li>Optional user-supplied AI keys stay in browser session storage only and are cleared when the tab closes.</li>
+      </ul>
+
+      <h2>5. Reporting a Vulnerability</h2>
+      <p>If you discover a security concern, please report it privately via <a href="https://github.com/Deeraj1606/CineCore/security" target="_blank" rel="noopener noreferrer">GitHub Security Advisories</a> rather than opening a public issue.</p>
+
+      <footer>
+        <a href="/">CineCore</a>
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms of Service</a>
+      </footer>
+    </main>
+  </body>
+</html>

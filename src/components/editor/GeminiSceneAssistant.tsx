@@ -195,7 +195,7 @@ export function GeminiSceneAssistant({ scene }: { scene: Scene }) {
         <div className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-2.5 space-y-2">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
             <KeyRound className="w-3 h-3" />
-            {envConfigured ? 'Using VITE_GEMINI_API_KEY from .env' : 'Browser API Key (dev/local)'}
+            {envConfigured ? 'Using studio AI configuration' : 'Session API Key'}
           </div>
           {!envConfigured && (
             <>
@@ -207,7 +207,7 @@ export function GeminiSceneAssistant({ scene }: { scene: Scene }) {
                 className="text-xs"
               />
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] text-[var(--ink-muted)]">Stored in localStorage only.</span>
+                <span className="text-[10px] text-[var(--ink-muted)]">Stored for this browser session only.</span>
                 <Button size="sm" variant="primary" onClick={handleSaveKey}>
                   Save
                 </Button>

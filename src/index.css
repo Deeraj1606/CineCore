@@ -774,3 +774,56 @@
   .print-sheet { box-shadow: none !important; border: 1px solid #d4d4d4 !important; background: #ffffff !important; color: #000000 !important; }
 }
 .print-only { display: none; }
+
+/* ---------- CineCore Floating Emblem & Lighting Integration ---------- */
+@keyframes cinecoreFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.cinecore-logo-float {
+  animation: cinecoreFloat 5.5s ease-in-out infinite;
+  filter:
+    drop-shadow(0 8px 22px color-mix(in srgb, var(--accent-primary) 38%, transparent))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--accent-amber) 24%, transparent));
+  transition: transform var(--dur-apple) var(--ease-apple), filter var(--dur-apple) var(--ease-apple);
+  will-change: transform, filter;
+}
+
+.cinecore-logo-float:hover {
+  transform: translateY(-3px) scale(1.04);
+  filter:
+    drop-shadow(0 12px 30px color-mix(in srgb, var(--accent-primary) 54%, transparent))
+    drop-shadow(0 0 16px color-mix(in srgb, var(--accent-amber) 38%, transparent));
+}
+
+.cinecore-mark-icon {
+  filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--accent-primary) 42%, transparent));
+  transition: transform var(--dur-snap) var(--ease-apple), filter var(--dur-snap) ease;
+}
+
+.cinecore-mark-icon:hover {
+  transform: scale(1.08);
+  filter: drop-shadow(0 4px 14px color-mix(in srgb, var(--accent-amber) 55%, transparent));
+}
+
+/* Harmonize metallic emblem under daylight palettes without flattening contrast */
+[data-theme="daylight"] .cinecore-logo-float {
+  filter:
+    drop-shadow(0 8px 20px rgba(20, 12, 10, 0.28))
+    drop-shadow(0 0 14px color-mix(in srgb, var(--accent-primary) 26%, transparent))
+    contrast(1.08)
+    saturate(1.06);
+}
+
+[data-theme="daylight"] .cinecore-mark-icon {
+  filter:
+    drop-shadow(0 2px 6px rgba(20, 12, 10, 0.34))
+    contrast(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinecore-logo-float {
+    animation: none !important;
+  }
+}

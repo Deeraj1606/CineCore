@@ -476,7 +476,7 @@ export function RichDocEditor({
                   </p>
                   {doc.googleDocSyncedAt && (
                     <div className="font-mono-ui text-[9.5px] text-[var(--ink-muted)]">
-                      Last auto-synced: {formatDateShort(doc.googleDocSyncedAt)}
+                      Last saved: {formatDateShort(doc.googleDocSyncedAt)}
                     </div>
                   )}
                 </div>

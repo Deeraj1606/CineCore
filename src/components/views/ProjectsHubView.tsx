@@ -10,7 +10,6 @@ import {
   MoreHorizontal,
   Plus,
   Search,
-  Sparkles,
   Sun,
   Theater,
   Trash2,
@@ -95,7 +94,7 @@ export function ProjectsHubView() {
   const [newGenre, setNewGenre] = useState('Drama');
   const [newLogline, setNewLogline] = useState('');
   const [newEpisodes, setNewEpisodes] = useState(6);
-  const [starterMode, setStarterMode] = useState<'template' | 'blank' | 'demo'>('template');
+  const [starterMode, setStarterMode] = useState<'template' | 'blank'>('template');
 
   const [renderedAt] = useState(() => Date.now());
 
@@ -150,11 +149,11 @@ export function ProjectsHubView() {
       {/* Clean Launcher Top Bar */}
       <header className="relative z-20 shrink-0 h-15 px-5 sm:px-8 border-b border-[var(--border-subtle)] apple-glass flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl accent-gradient-bg flex items-center justify-center shadow-md">
-            <svg viewBox="0 0 24 24" className="w-4.5 h-4.5 fill-white">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          </div>
+          <img
+            src="/cinecore-mark.png"
+            alt="CineCore"
+            className="w-9 h-9 object-contain cinecore-mark-icon select-none"
+          />
           <div>
             <div className="font-display text-2xl leading-none tracking-wide">cinecore</div>
             <div className="font-mono-ui text-[9px] uppercase tracking-[0.22em] text-[var(--ink-muted)]">
@@ -164,9 +163,11 @@ export function ProjectsHubView() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge tone={cloudSyncStatus === 'synced' ? 'sage' : cloudSyncStatus === 'error' ? 'amber' : 'neutral'} className="hidden sm:inline-flex">
-            Cloud: {cloudSyncStatus}
-          </Badge>
+          {cloudSyncStatus === 'synced' && (
+            <Badge tone="sage" className="hidden sm:inline-flex">
+              Saved
+            </Badge>
+          )}
           <button
             type="button"
             onClick={toggleTheme}
@@ -207,15 +208,6 @@ export function ProjectsHubView() {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  createProjectWithOptions({ title: 'MONSOON SIGNAL (DEMO)', starterMode: 'demo' });
-                }}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-amber)]" /> Demo
-              </Button>
               <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>
                 <Plus className="w-4 h-4" /> New Project
               </Button>
@@ -476,12 +468,11 @@ export function ProjectsHubView() {
               </Field>
             ) : (
               <Field label="Starting Template">
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
                       ['template', 'Starter'],
                       ['blank', 'Blank'],
-                      ['demo', 'Demo'],
                     ] as const
                   ).map(([id, label]) => (
                     <button

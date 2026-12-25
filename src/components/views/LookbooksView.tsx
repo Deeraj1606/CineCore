@@ -49,7 +49,7 @@ export function LookbooksView() {
       <PageHeader
         eyebrow="Visualize · Mood & Pitch"
         title="Lookbooks"
-        subtitle="Curate visual tone bibles, color palettes, wardrobe moodboards, and pitch decks synced with Supabase Storage image uploads."
+        subtitle="Curate visual tone bibles, color palettes, wardrobe moodboards, and pitch decks with cloud-synced image uploads."
         actions={
           <>
             {active && (
@@ -257,7 +257,7 @@ export function LookbooksView() {
               <MediaGallery
                 entityKind="lookbook"
                 entityId={active.id}
-                title="Uploaded Moodboard References & Frames (Supabase)"
+                title="Uploaded Moodboard References & Frames"
                 accept="image/*,application/pdf"
               />
             </Card>

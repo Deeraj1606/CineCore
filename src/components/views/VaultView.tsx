@@ -357,7 +357,7 @@ export function VaultView() {
             <MediaGallery
               entityKind="script_pdf"
               entityId={project.id}
-              title="Project Script PDFs, Audio & Reference Files (Supabase)"
+              title="Project Script PDFs, Audio & Reference Files"
               accept="image/*,application/pdf,audio/*,text/plain,.fountain"
             />
           </Card>

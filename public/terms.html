@@ -4,14 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Terms of Service — CineCore</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <style>
-      :root { color-scheme: dark light; }
+      :root { color-scheme: dark; }
       body {
         margin: 0;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-        background: #0e0e11;
-        color: #ececf1;
+        background:
+          radial-gradient(circle at 12% 10%, rgba(255,138,0,0.16), transparent 40%),
+          radial-gradient(circle at 88% 85%, rgba(225,29,116,0.14), transparent 42%),
+          #0c0b0f;
+        color: #f0f0f5;
         line-height: 1.65;
       }
       main {
@@ -28,30 +31,30 @@
         padding-bottom: 20px;
         border-bottom: 1px solid rgba(255,255,255,0.12);
       }
-      .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
-      .dot { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #ff8a00, #f04e37, #e11d74); display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; }
-      a { color: #ff8a5b; text-decoration: none; }
+      .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 19px; letter-spacing: -0.02em; color: #fff; text-decoration: none; }
+      .brand img { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(255,138,0,0.4)); }
+      a { color: #ff9c5c; text-decoration: none; }
       a:hover { text-decoration: underline; }
       h1 { font-size: 32px; margin: 0 0 8px; letter-spacing: -0.02em; }
       h2 { font-size: 19px; margin: 28px 0 8px; color: #fff; }
-      p, li { color: #c4c4cf; font-size: 14.5px; }
+      p, li { color: #c4c4d0; font-size: 14.5px; }
       ul { padding-left: 20px; }
-      .meta { color: #8b8b99; font-size: 13px; margin-bottom: 24px; }
-      footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 13px; color: #8b8b99; display: flex; gap: 16px; flex-wrap: wrap; }
+      .meta { color: #8c8c9c; font-size: 13px; margin-bottom: 24px; }
+      footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 13px; color: #8c8c9c; display: flex; gap: 18px; flex-wrap: wrap; }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <div class="brand"><span class="dot">&#9654;</span> CineCore</div>
-        <a href="/">← Back to CineCore</a>
+        <a class="brand" href="/"><img src="/cinecore-mark.png" alt="CineCore" /> CineCore</a>
+        <a href="/">← Back to Studio</a>
       </header>
 
       <h1>Terms of Service</h1>
       <p class="meta">Effective Date: December 25, 2026 &nbsp;|&nbsp; Service URL: <a href="https://cinecoreapp.netlify.app">https://cinecoreapp.netlify.app</a></p>
 
       <h2>1. Acceptance of Terms</h2>
-      <p>By accessing or using CineCore (&ldquo;the Service&rdquo;), you agree to these Terms of Service and our <a href="/privacy.html">Privacy Policy</a>.</p>
+      <p>By accessing or using CineCore (&ldquo;the Service&rdquo;), you agree to these Terms of Service, our <a href="/privacy.html">Privacy Policy</a>, and our <a href="/security.html">Security &amp; Data Protection</a> standards.</p>
 
       <h2>2. Your Content &amp; Intellectual Property</h2>
       <p>You retain 100% ownership and copyright of all screenplays, stories, documents, images, storyboards, notes, and production data you create or upload in CineCore. CineCore claims no ownership rights over your creative work and accesses it solely to provide the Service to your account.</p>
@@ -59,23 +62,23 @@
       <h2>3. Accounts &amp; Acceptable Use</h2>
       <ul>
         <li>You are responsible for keeping your login credentials and any personal API keys secure.</li>
-        <li>You agree not to abuse, reverse engineer, disrupt, or upload unlawful or malicious content (including malware or infringing media) to the Service.</li>
-        <li>Cloud storage uploads are subject to fair-use limits (currently 25 MB per file on the free tier).</li>
+        <li>You agree not to abuse, disrupt, probe unauthorized accounts, or upload unlawful or malicious content (including malware or infringing media) to the Service.</li>
+        <li>Cloud file uploads are subject to fair-use size limits (25 MB per file).</li>
       </ul>
 
-      <h2>4. Third-Party Services</h2>
-      <p>CineCore integrates with Google Firebase Authentication, Google Drive &amp; Docs, Supabase, and optional Google Gemini APIs. Your use of those services is also governed by their respective terms and privacy policies. CineCore is currently offered as a prototype/studio web application; always maintain local JSON/Fountain exports of critical production drafts.</p>
+      <h2>4. Third-Party Integrations</h2>
+      <p>CineCore integrates with Google Sign-In, Google Drive &amp; Docs, cloud database/storage infrastructure, and optional user-supplied AI API keys. Your use of connected third-party services is also governed by their respective terms and privacy policies. We recommend keeping periodic local JSON or Fountain exports of critical production drafts.</p>
 
       <h2>5. Disclaimers &amp; Limitation of Liability</h2>
-      <p>CineCore is provided &ldquo;as is&rdquo; without warranties of uninterrupted availability or fitness for a particular purpose. To the fullest extent permitted by law, CineCore and its creator shall not be liable for indirect, incidental, or consequential damages, or loss of data arising from use of the Service.</p>
+      <p>CineCore is provided &ldquo;as is&rdquo; without warranties of uninterrupted availability or fitness for a particular purpose. To the fullest extent permitted by law, CineCore and its maintainers shall not be liable for indirect, incidental, or consequential damages, or loss of data arising from use of the Service.</p>
 
       <h2>6. Termination &amp; Contact</h2>
-      <p>You may stop using CineCore and revoke connected Google permissions at any time. For questions or support, email <a href="mailto:support@your-domain.example">support@your-domain.example</a>.</p>
+      <p>You may stop using CineCore and revoke connected Google permissions at any time. For support or legal inquiries, please open a report via <a href="https://github.com/Deeraj1606/CineCore/security" target="_blank" rel="noopener noreferrer">GitHub Security &amp; Support</a>.</p>
 
       <footer>
-        <a href="/">CineCore Studio</a>
+        <a href="/">CineCore</a>
         <a href="/privacy.html">Privacy Policy</a>
-        <a href="mailto:support@your-domain.example">support@your-domain.example</a>
+        <a href="/security.html">Security</a>
       </footer>
     </main>
   </body>

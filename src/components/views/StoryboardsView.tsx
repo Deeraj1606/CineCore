@@ -84,13 +84,13 @@ export function StoryboardsView() {
           file,
           caption: `Quick sketch for Shot ${sketchShot.shotNumber}`,
         });
-        showToast(`Saved storyboard sketch to Supabase Storage!`, 'success');
+        showToast('Saved storyboard sketch', 'success');
       } else {
-        showToast('Sign in with Google to save sketch to Supabase Storage.', 'warn');
+        showToast('Sign in to save storyboard sketches.', 'warn');
       }
       setSketchShot(null);
     } catch (err: any) {
-      showToast(err?.message || 'Upload failed — check Supabase Third-Party Auth.', 'warn');
+      showToast(err?.message || 'Upload failed — please try again.', 'warn');
     } finally {
       setSavingSketch(false);
     }
@@ -102,7 +102,7 @@ export function StoryboardsView() {
         <PageHeader
           eyebrow="Visualize · Frame-by-Frame"
           title="Storyboards"
-          subtitle="Draw quick blocking sketches right on canvas, upload real storyboard panels to Supabase Storage, present fullscreen slideshows, and print clean shot boards."
+          subtitle="Draw quick blocking sketches right on canvas, upload storyboard panels, present fullscreen slideshows, and print clean shot boards."
           actions={
             <>
               <Select value={sceneFilter} onChange={(e) => setSceneFilter(e.target.value)} className="text-xs">
@@ -158,7 +158,7 @@ export function StoryboardsView() {
               <MediaGallery
                 entityKind="storyboard"
                 entityId={sh.id}
-                title="Frames (Supabase)"
+                title="Storyboard Frames"
                 accept="image/*"
                 compact
               />
@@ -172,7 +172,7 @@ export function StoryboardsView() {
         open={Boolean(sketchShot)}
         onClose={() => setSketchShot(null)}
         title={`Sketch Storyboard — Shot ${sketchShot?.shotNumber || ''}`}
-        subtitle="Draw blocking, silhouettes & camera arrows. Saved directly to private Supabase Storage."
+        subtitle="Draw blocking, silhouettes & camera arrows. Saved privately to your project."
         width="max-w-3xl"
       >
         <div className="space-y-3">
@@ -245,7 +245,7 @@ export function StoryboardsView() {
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setSketchShot(null)}>Cancel</Button>
             <Button variant="primary" disabled={savingSketch} onClick={handleSaveSketch}>
-              <Save className="w-4 h-4" /> {savingSketch ? 'Saving…' : 'Save to Supabase'}
+              <Save className="w-4 h-4" /> {savingSketch ? 'Saving…' : 'Save Frame'}
             </Button>
           </div>
         </div>

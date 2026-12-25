@@ -4,14 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Privacy Policy — CineCore</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <style>
-      :root { color-scheme: dark light; }
+      :root { color-scheme: dark; }
       body {
         margin: 0;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-        background: #0e0e11;
-        color: #ececf1;
+        background:
+          radial-gradient(circle at 12% 10%, rgba(255,138,0,0.16), transparent 40%),
+          radial-gradient(circle at 88% 85%, rgba(225,29,116,0.14), transparent 42%),
+          #0c0b0f;
+        color: #f0f0f5;
         line-height: 1.65;
       }
       main {
@@ -28,24 +31,24 @@
         padding-bottom: 20px;
         border-bottom: 1px solid rgba(255,255,255,0.12);
       }
-      .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
-      .dot { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #ff8a00, #f04e37, #e11d74); display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; }
-      a { color: #ff8a5b; text-decoration: none; }
+      .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 19px; letter-spacing: -0.02em; color: #fff; text-decoration: none; }
+      .brand img { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(255,138,0,0.4)); }
+      a { color: #ff9c5c; text-decoration: none; }
       a:hover { text-decoration: underline; }
       h1 { font-size: 32px; margin: 0 0 8px; letter-spacing: -0.02em; }
       h2 { font-size: 19px; margin: 28px 0 8px; color: #fff; }
-      p, li { color: #c4c4cf; font-size: 14.5px; }
+      p, li { color: #c4c4d0; font-size: 14.5px; }
       ul { padding-left: 20px; }
-      .meta { color: #8b8b99; font-size: 13px; margin-bottom: 24px; }
+      .meta { color: #8c8c9c; font-size: 13px; margin-bottom: 24px; }
       .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 16px 20px; margin: 18px 0; }
-      footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 13px; color: #8b8b99; display: flex; gap: 16px; flex-wrap: wrap; }
+      footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 13px; color: #8c8c9c; display: flex; gap: 18px; flex-wrap: wrap; }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <div class="brand"><span class="dot">&#9654;</span> CineCore</div>
-        <a href="/">← Back to CineCore</a>
+        <a class="brand" href="/"><img src="/cinecore-mark.png" alt="CineCore" /> CineCore</a>
+        <a href="/">← Back to Studio</a>
       </header>
 
       <h1>Privacy Policy</h1>
@@ -57,16 +60,16 @@
 
       <h2>1. Information We Collect</h2>
       <ul>
-        <li><strong>Account Information (Firebase Authentication):</strong> When you sign in with Google or email/password, we receive your name, email address, optional profile photo, and unique Firebase User ID (<code>uid</code>).</li>
-        <li><strong>Optional Profile Details (Cloud Firestore):</strong> If enabled, optional filmmaker profile details you enter (role, studio name, city, bio, language, currency) are saved under your account ID.</li>
-        <li><strong>Creative &amp; Production Data (Supabase):</strong> Screenplays, drafts, Story Flow plans, characters, dynamic links, locations, cast/crew records, stripboards, budgets, and uploaded images/storyboards are stored securely in owner-scoped Supabase Postgres tables and the private <code>cinecore-media</code> Storage bucket.</li>
-        <li><strong>Browser Storage:</strong> Your active workspace cache, theme preference, and (if you choose to enter one) your personal Google Gemini API key are stored locally in your browser. Short-lived Google Drive OAuth access tokens are kept strictly in memory and are <strong>never</strong> written to <code>localStorage</code> or IndexedDB.</li>
+        <li><strong>Account Information:</strong> When you sign in with Google or email and password, we receive your name, email address, optional profile photo, and unique account identifier.</li>
+        <li><strong>Optional Profile Details:</strong> Optional filmmaker profile details you enter (role, studio name, city, bio, language, currency) are saved under your account.</li>
+        <li><strong>Creative &amp; Production Data:</strong> Screenplays, drafts, Story Flow plans, characters, dynamic links, locations, cast and crew records, stripboards, budgets, and uploaded images or storyboards are stored securely in private, owner-isolated cloud storage.</li>
+        <li><strong>Browser Storage:</strong> Your active workspace cache and theme preferences are stored locally in your browser for fast offline-ready editing. Short-lived Google Drive access tokens stay strictly in memory and are <strong>never</strong> written to <code>localStorage</code> or IndexedDB.</li>
       </ul>
 
       <h2>2. How We Use Google Drive &amp; Google Docs Data</h2>
       <p>CineCore requests the narrow <code>https://www.googleapis.com/auth/drive.file</code> scope so you can create, edit, sync, and manage your project documents directly inside a dedicated <strong>CineCore Studio</strong> folder in your Google Drive. CineCore:</p>
       <ul>
-        <li>Only accesses files and folders created by CineCore or explicitly opened/linked by you.</li>
+        <li>Only accesses files and folders created by CineCore or explicitly opened or linked by you.</li>
         <li>Does <strong>not</strong> browse, read, or delete unrelated files in your Google Drive.</li>
         <li>Does <strong>not</strong> share Google user data with advertisers, data brokers, or third parties.</li>
         <li>Does <strong>not</strong> use Google Workspace API data to train generalized AI or machine-learning models.</li>
@@ -74,13 +77,14 @@
       <p>CineCore&rsquo;s use and transfer to any other app of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
       <h2>3. Optional AI Features (Bring Your Own Key)</h2>
-      <p>CineCore&rsquo;s optional Gemini AI Studio tools are disabled by default behind a prototype unlock PIN. If you supply your own Google AI Studio API key, prompts containing the scene or story text you choose to analyze are sent directly from your browser to Google&rsquo;s Gemini API under your own API key and Google&rsquo;s terms.</p>
+      <p>CineCore&rsquo;s optional AI Studio tools remain locked until explicitly unlocked in your active session. If you supply your own Google AI Studio API key, it stays in browser session storage (cleared when your tab closes), and prompts containing the scene or story text you choose to analyze are sent directly from your browser to Google&rsquo;s Gemini API under your own key and Google&rsquo;s terms.</p>
 
       <h2>4. Data Security &amp; Access Controls</h2>
       <ul>
-        <li>All traffic is encrypted in transit over HTTPS/TLS.</li>
-        <li>Cloud synchronization routes through the <code>cinecore-sync</code> Edge Function, which verifies your RS256 Firebase ID token via Google&rsquo;s JWKS keys and isolates every database query and Storage path strictly to your verified user ID.</li>
-        <li>Media uploads use private signed URLs and block unsafe file types (such as SVG scripts).</li>
+        <li>All traffic is encrypted in transit over HTTPS/TLS with strict browser security headers.</li>
+        <li>Every cloud request cryptographically verifies your signed session token and isolates every record and uploaded file strictly to your account ID.</li>
+        <li>Media uploads use private short-lived signed URLs and block unsafe file types (such as scriptable SVG files).</li>
+        <li>Learn more on our <a href="/security.html">Security &amp; Data Protection</a> page.</li>
       </ul>
 
       <h2>5. Your Choices, Export &amp; Deletion</h2>
@@ -88,16 +92,16 @@
         <li>You can export your screenplays (<code>.fountain</code>), documents (<code>.doc</code>, <code>.md</code>, <code>.html</code>, <code>.txt</code>), reports (<code>.csv</code>), and full project JSON backups anytime from inside CineCore.</li>
         <li>You can delete any project, document, or uploaded file directly inside CineCore. Deleting a synced document moves its corresponding CineCore Google Doc to Google Drive Trash.</li>
         <li>You can revoke CineCore&rsquo;s Google Drive access at any time from your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a> page.</li>
-        <li>To request complete account or data deletion, contact the site maintainer via <a href="mailto:support@your-domain.example">support@your-domain.example</a>.</li>
+        <li>To report a privacy concern or request complete account deletion, contact us through our <a href="https://github.com/Deeraj1606/CineCore/security" target="_blank" rel="noopener noreferrer">Security &amp; Privacy contact channel</a>.</li>
       </ul>
 
-      <h2>6. Changes &amp; Contact</h2>
-      <p>We may update this Privacy Policy as CineCore evolves. Material changes will update the effective date above. For privacy questions, email <a href="mailto:support@your-domain.example">support@your-domain.example</a>.</p>
+      <h2>6. Changes to This Policy</h2>
+      <p>We may update this Privacy Policy as CineCore evolves. Material changes will update the effective date above.</p>
 
       <footer>
-        <a href="/">CineCore Studio</a>
+        <a href="/">CineCore</a>
         <a href="/terms.html">Terms of Service</a>
-        <a href="mailto:support@your-domain.example">support@your-domain.example</a>
+        <a href="/security.html">Security</a>
       </footer>
     </main>
   </body>

@@ -106,7 +106,7 @@ export function WorkspaceHubView() {
           { id: 'characters', label: 'Characters', desc: 'Deep character dossiers, traits & relationships', meta: `${project.characters.length} cast`, color: '#0ea5a4', icon: Users },
           { id: 'arcs', label: 'Character Arcs', desc: 'Track emotional shifts & truth curves across scenes', meta: `${project.characters.reduce((s, c) => s + c.arc.points.length, 0)} pts`, color: '#7c3aed', icon: Activity },
           { id: 'links', label: 'Dynamic Links', desc: 'Connect characters, Act 1–3, scenes & love (red) lines', meta: `${(project.customLinks || []).length} links`, color: '#ef4444', icon: Link2, badge: 'NEW' },
-          { id: 'ai', label: 'AI Studio (PIN 0303)', desc: 'Gemini Script Doctor, Dialogue Polish & Story Flow AI', meta: 'Free Tier', color: '#06b6d4', icon: Sparkles, badge: 'AI' },
+          { id: 'ai', label: 'AI Studio', desc: 'Script Doctor, Dialogue Polish & Story Flow AI', meta: 'AI', color: '#06b6d4', icon: Sparkles, badge: 'AI' },
         ],
       },
       chars: {
@@ -122,7 +122,7 @@ export function WorkspaceHubView() {
           { id: 'sides', label: 'Actor Sides', desc: 'Clean printable audition & call-day scene packets', meta: `${project.characters.length} roles`, color: '#2563eb', icon: FileCheck2 },
           { id: 'props', label: 'Elements & Props', desc: 'Props, wardrobe, vehicles, SFX, VFX & custody log', meta: `${project.props.length} items`, color: '#5856d6', icon: Package },
           { id: 'vault', label: 'Continuity & Tasks', desc: 'Scene-to-scene wardrobe, prop & lighting tracking', meta: `${project.continuity.length} notes`, color: '#14b8a6', icon: HardDrive },
-          { id: 'ai', label: 'AI Auto-Breakdown', desc: 'Extract tags, stunts, extras & mood via Gemini (PIN 0303)', meta: 'Free Tier', color: '#06b6d4', icon: Sparkles, badge: 'AI' },
+          { id: 'ai', label: 'AI Auto-Breakdown', desc: 'Extract tags, stunts, extras & mood automatically', meta: 'AI', color: '#06b6d4', icon: Sparkles, badge: 'AI' },
         ],
       },
       insights: {
@@ -133,7 +133,7 @@ export function WorkspaceHubView() {
         gradient: 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)',
         tiles: [
           { id: 'shots', label: 'Shot Lists', desc: 'Framing, lenses, angles, camera movement & duration', meta: `${project.shots.length} shots`, color: '#7c3aed', icon: Camera },
-          { id: 'storyboards', label: 'Storyboards', desc: 'Draw frames or upload art to Supabase Storage', meta: `${project.shots.length} frames`, color: '#a855f7', icon: LayoutGrid },
+          { id: 'storyboards', label: 'Storyboards', desc: 'Draw frames or upload art to Cloud Library', meta: `${project.shots.length} frames`, color: '#a855f7', icon: LayoutGrid },
           { id: 'lookbooks', label: 'Lookbooks', desc: 'Color palettes, visual tone bibles & pitch presentations', meta: `${(project.lookbooks || []).length} boards`, color: '#ec4899', icon: ImageIcon },
           { id: 'links', label: 'Dynamic Links Board', desc: 'Draggable graph: Love (red), Rivalry, Act 1–3 & Scenes', meta: `${(project.customLinks || []).length} links`, color: '#ef4444', icon: Link2, badge: 'NEW' },
           { id: 'nexus', label: 'Nexus Graph & Filter', desc: 'Auto concentric web & universal database filter/CSV', meta: `${project.scenes.length + project.characters.length + project.props.length + project.locations.length} nodes`, color: '#6366f1', icon: Network },
@@ -144,13 +144,13 @@ export function WorkspaceHubView() {
       produce: {
         title: 'Plan',
         eyebrow: 'People, Dates & Media Stage',
-        subtitle: 'Keep contacts, calendars, cast availability, crew departments, and Supabase media files organized side by side.',
+        subtitle: 'Keep contacts, calendars, cast availability, crew departments, and project media files organized side by side.',
         accent: '#e11d74',
         gradient: 'linear-gradient(135deg, #e11d74 0%, #f43f8e 100%)',
         tiles: [
           { id: 'contacts', label: 'Project Contacts', desc: 'Unified directory of vendors, safety, press & talent', meta: `${project.actors.length + project.crew.length + (project.contacts || []).length} people`, color: '#e11d74', icon: Contact },
           { id: 'calendars', label: 'Production Calendars', desc: 'Prep dates, scouts, permits, shoots & festival deadlines', meta: `${project.shootDays.length + (project.calendarEvents || []).length} events`, color: '#f43f8e', icon: CalendarDays },
-          { id: 'media', label: 'Media Library', desc: 'Private Supabase Storage vault for photos & storyboards', meta: 'Cloud', color: '#db2777', icon: HardDrive },
+          { id: 'media', label: 'Media Library', desc: 'Private cloud library for photos & storyboards', meta: 'Cloud', color: '#db2777', icon: HardDrive },
           { id: 'cast', label: 'Cast & Actors', desc: 'Auditions, holds, conflicts, rates & linked characters', meta: `${project.actors.length} cast`, color: '#ff2d55', icon: UserCheck },
           { id: 'crew', label: 'Crew & Departments', desc: 'Department heads, walkie roles, gear & day rates', meta: `${project.crew.length} crew`, color: '#be185d', icon: Briefcase },
           { id: 'writer', label: 'Episodes & Guides', desc: 'Web series episode planner & production memos', meta: `${(project.episodes || []).length} eps`, color: '#0071e3', icon: FileText },

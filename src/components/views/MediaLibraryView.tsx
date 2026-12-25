@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   Copy,
   FileText,
   HardDrive,
@@ -8,14 +7,12 @@ import {
   Music,
   RefreshCw,
   Search,
-  ShieldAlert,
   Trash2,
   Upload,
 } from 'lucide-react';
 import {
   MediaEntityKind,
   CineCoreMediaRecord,
-  checkCloudBridge,
   deleteProjectMedia,
   listProjectMedia,
   uploadProjectMedia,
@@ -38,7 +35,6 @@ export function MediaLibraryView() {
   const [uploadKind, setUploadKind] = useState<MediaEntityKind>('other');
   const [search, setSearch] = useState('');
   const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(null);
-  const [bridgeState, setBridgeState] = useState<{ uid: string; ok: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const activeKeyRef = useRef(currentKey);
 
@@ -46,29 +42,12 @@ export function MediaLibraryView() {
     activeKeyRef.current = currentKey;
   }, [currentKey]);
 
-  const bridgeOk = user && bridgeState?.uid === user.uid ? bridgeState.ok : null;
   const visibleItems = useMemo(
     () => (loadedKey === currentKey ? items : []),
     [loadedKey, currentKey, items]
   );
   const loading = manualLoading || (Boolean(currentKey) && loadedKey !== currentKey);
   const errorMsg = errorState?.key === currentKey ? errorState.message : null;
-
-  useEffect(() => {
-    if (!user) return;
-    const uid = user.uid;
-    let cancelled = false;
-    checkCloudBridge(uid)
-      .then((res) => {
-        if (!cancelled) setBridgeState({ uid, ok: Boolean(res?.ok && res?.uid === uid) });
-      })
-      .catch(() => {
-        if (!cancelled) setBridgeState({ uid, ok: false });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
 
   useEffect(() => {
     if (!user || !project.id) return;
@@ -88,7 +67,7 @@ export function MediaLibraryView() {
         if (cancelled) return;
         setItems([]);
         setLoadedKey(reqKey);
-        setErrorState({ key: reqKey, message: err?.message || 'Unable to query Supabase Storage.' });
+        setErrorState({ key: reqKey, message: err?.message || 'Unable to load media library.' });
       });
 
     return () => {
@@ -108,7 +87,7 @@ export function MediaLibraryView() {
       setLoadedKey(reqKey);
     } catch (err: any) {
       if (activeKeyRef.current !== reqKey) return;
-      setErrorState({ key: reqKey, message: err?.message || 'Unable to query Supabase Storage.' });
+      setErrorState({ key: reqKey, message: err?.message || 'Unable to refresh media library.' });
     } finally {
       if (activeKeyRef.current === reqKey) {
         setManualLoading(false);
@@ -143,13 +122,13 @@ export function MediaLibraryView() {
         }
       }
       if (uploadedCount > 0 && activeKeyRef.current === reqKey) {
-        showToast(`Uploaded ${uploadedCount} file(s) to Supabase Storage`, 'success');
+        showToast(`Uploaded ${uploadedCount} file(s)`, 'success');
       }
     } catch (err: any) {
       if (activeKeyRef.current === reqKey) {
         setErrorState({
           key: reqKey,
-          message: err?.message || 'Upload failed — check connection and cinecore-sync bridge.',
+          message: err?.message || 'Upload failed — please check your connection and try again.',
         });
       }
     } finally {
@@ -174,9 +153,9 @@ export function MediaLibraryView() {
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 py-7 space-y-6 animate-enter">
       <PageHeader
-        eyebrow="Plan · Supabase Storage Hub"
+        eyebrow="Plan · Cloud Library"
         title="Media Library"
-        subtitle={`Central private asset vault backed by Supabase Storage bucket "cinecore-media" · ${visibleItems.length} files · ${totalMb} MB used.`}
+        subtitle={`Private project media library · ${visibleItems.length} files · ${totalMb} MB used.`}
         actions={
           <>
             <Select className="text-xs" value={uploadKind} onChange={(e) => setUploadKind(e.target.value as MediaEntityKind)}>
@@ -195,34 +174,6 @@ export function MediaLibraryView() {
           </>
         }
       />
-
-      {/* Backend Integration Diagnostic Banner */}
-      <Card className={`p-4 flex flex-wrap items-center justify-between gap-3 ${bridgeOk === false ? 'border-amber-500/40 bg-[var(--accent-amber-soft)]' : ''}`}>
-        <div className="flex items-start gap-3 text-xs">
-          {bridgeOk ? (
-            <CheckCircle2 className="w-4 h-4 text-[var(--accent-sage)] shrink-0 mt-0.5" />
-          ) : (
-            <ShieldAlert className="w-4 h-4 text-[var(--accent-amber)] shrink-0 mt-0.5" />
-          )}
-          <div>
-            <div className="font-semibold text-[var(--ink-primary)]">
-              {bridgeOk
-                ? 'Firebase Auth ↔ Supabase Free-Tier Bridge Active (JWT Verified)'
-                : bridgeOk === null
-                ? 'Checking Firebase Auth ↔ Supabase Edge Bridge…'
-                : 'Cloud Bridge Check Failed'}
-            </div>
-            <div className="text-[11px] text-[var(--ink-secondary)] mt-0.5">
-              {bridgeOk
-                ? `Your Firebase UID (${user?.uid}) is cryptographically verified by the cinecore-sync Edge Function. All scripts and private cinecore-media uploads are isolated to your account on the 100% free plan.`
-                : 'Sign in with Google and verify your connection to the cinecore-sync Edge Function.'}
-            </div>
-          </div>
-        </div>
-        <Badge tone={bridgeOk ? 'sage' : bridgeOk === null ? 'neutral' : 'amber'}>
-          {bridgeOk ? 'Free-Tier Verified' : bridgeOk === null ? 'Checking' : 'Check Needed'}
-        </Badge>
-      </Card>
 
       {errorMsg && (
         <div className="p-3 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-400">
@@ -251,14 +202,14 @@ export function MediaLibraryView() {
 
       {loading ? (
         <div className="flex items-center justify-center py-16 gap-2 text-xs text-[var(--ink-muted)]">
-          <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-primary)]" /> Loading media from Supabase…
+          <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-primary)]" /> Loading files…
         </div>
       ) : filtered.length === 0 ? (
         <Card className="p-14 text-center space-y-3 border-dashed">
           <HardDrive className="w-8 h-8 mx-auto text-[var(--ink-muted)]" />
-          <h3 className="font-display text-2xl">Your Supabase Vault Is Ready</h3>
+          <h3 className="font-display text-2xl">Your Media Library Is Empty</h3>
           <p className="text-xs text-[var(--ink-secondary)] max-w-md mx-auto">
-            Upload storyboard sketches, location scouting photos, character portraits, actor headshots, or script PDFs — every asset appears here automatically.
+            Upload storyboard sketches, location scouting photos, character portraits, actor headshots, or script PDFs — every asset stays private to your account.
           </p>
         </Card>
       ) : (
@@ -295,7 +246,7 @@ export function MediaLibraryView() {
                       onClick={() => {
                         if (rec.signedUrl) {
                           navigator.clipboard.writeText(rec.signedUrl);
-                          showToast('Copied signed URL (valid 1 hr)', 'success');
+                          showToast('Copied temporary link (valid 1 hr)', 'success');
                         }
                       }}
                       className="text-[11px] font-medium text-[var(--accent-teal)] hover:underline flex items-center gap-1 cursor-pointer"
@@ -311,7 +262,7 @@ export function MediaLibraryView() {
                           if (activeKeyRef.current === currentKey) {
                             setItems((prev) => prev.filter((x) => x.id !== rec.id));
                           }
-                          showToast('Deleted from Supabase', 'info');
+                          showToast('File deleted', 'info');
                         } catch (err: any) {
                           if (activeKeyRef.current === currentKey) {
                             setErrorState({ key: currentKey, message: err?.message || 'Failed to delete file.' });

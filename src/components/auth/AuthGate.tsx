@@ -1,19 +1,15 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
-  Clapperboard,
   Cloud,
-  Database,
+  Film,
   Loader2,
   Lock,
   ShieldCheck,
-  Terminal,
 } from 'lucide-react';
 import { isFirebaseConfigured } from '../../lib/firebase';
-import { isSupabaseConfigured, supabaseUrl } from '../../lib/supabase';
 import { useAuthStore } from '../../store/useAuthStore';
-import { Badge, Button, Input } from '../common/ui';
+import { Button, Input } from '../common/ui';
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const {
@@ -32,7 +28,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
 
-  // Signed in! Enter CineCore studio.
+  // Signed in — enter CineCore studio.
   if (user) return <>{children}</>;
 
   return (
@@ -42,57 +38,53 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <div className="cinema-orb cinema-orb-2" />
         <div className="cinema-orb cinema-orb-3" />
       </div>
-      <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden border border-[var(--border-strong)] apple-glass" style={{ boxShadow: '0 30px 90px -24px rgba(0,0,0,0.55)' }}>
-        {/* Left Apple Graphite Brand Panel */}
-        <div className="lg:col-span-5 p-8 sm:p-10 flex flex-col justify-between text-white relative overflow-hidden" style={{ background: '#111113' }}>
-          <div className="sprocket-edge absolute top-0 left-0 right-0 opacity-30" />
-          <div className="sprocket-edge absolute bottom-0 left-0 right-0 opacity-30" />
-          <div
-            className="absolute -right-24 -bottom-24 w-80 h-80 rounded-full pointer-events-none opacity-55"
-            style={{ background: 'radial-gradient(circle, #f04e37 0%, #e11d74 42%, transparent 72%)' }}
-          />
-          <div
-            className="absolute -left-16 -top-16 w-56 h-56 rounded-full pointer-events-none opacity-35"
-            style={{ background: 'radial-gradient(circle, #ff8a00 0%, #7c3aed 55%, transparent 75%)' }}
-          />
 
-          <div className="relative space-y-6 pt-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl accent-gradient-bg flex items-center justify-center shadow-lg">
-                <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </div>
-              <div>
-                <div className="font-display text-3xl leading-none tracking-wide">cinecore</div>
-                <div className="font-mono-ui text-[9px] uppercase tracking-[0.24em] text-white/50">
-                  cinema studio
-                </div>
-              </div>
+      <div
+        className="relative z-10 w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden border border-[var(--border-strong)] apple-glass"
+        style={{ boxShadow: '0 30px 90px -24px rgba(0,0,0,0.55)' }}
+      >
+        {/* Left Atmospheric Brand Panel */}
+        <div
+          className="lg:col-span-5 p-8 sm:p-10 flex flex-col justify-between text-white relative overflow-hidden"
+          style={{
+            background:
+              'radial-gradient(circle at 20% 18%, rgba(255,138,0,0.2), transparent 52%), radial-gradient(circle at 86% 88%, rgba(225,29,116,0.22), transparent 54%), #0d0c11',
+          }}
+        >
+          <div className="sprocket-edge absolute top-0 left-0 right-0 opacity-25" />
+          <div className="sprocket-edge absolute bottom-0 left-0 right-0 opacity-25" />
+
+          <div className="relative space-y-6 pt-2">
+            <div className="flex flex-col items-start">
+              <img
+                src="/cinecore-wordmark.png"
+                alt="CineCore"
+                className="w-48 h-auto object-contain cinecore-logo-float select-none"
+              />
             </div>
 
             <div className="space-y-3">
-              <h1 className="font-display text-4xl leading-[1.06] text-white">
+              <h1 className="font-display text-3xl sm:text-4xl leading-[1.08] text-white">
                 From first spark to final call sheet.
               </h1>
-              <p className="text-xs text-white/65 leading-relaxed">
-                Write dynamically linked screenplays, map character arcs, upload storyboard frames &amp; scouting photos, and manage cast, crew, stripboards, and budgets in one cloud-synced studio.
+              <p className="text-xs text-white/70 leading-relaxed">
+                Write dynamically linked screenplays, map story flow and character arcs, organize storyboards and scouting photos, and manage cast, crew, stripboards, and budgets in one calm workspace.
               </p>
             </div>
           </div>
 
           <div className="relative space-y-2.5 pt-8">
-            <div className="flex items-center gap-2.5 text-[11px] text-white/80">
+            <div className="flex items-center gap-2.5 text-[11.5px] text-white/80">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Google Sign-In &amp; profiles via <strong>Firebase Auth + Firestore</strong></span>
+              <span>Private, account-isolated workspaces</span>
             </div>
-            <div className="flex items-center gap-2.5 text-[11px] text-white/80">
+            <div className="flex items-center gap-2.5 text-[11.5px] text-white/80">
               <Cloud className="w-4 h-4 text-sky-400 shrink-0" />
-              <span>Scripts, photos &amp; storyboards in <strong>Supabase Storage</strong></span>
+              <span>Seamless cloud library &amp; Google Docs integration</span>
             </div>
-            <div className="flex items-center gap-2.5 text-[11px] text-white/80">
+            <div className="flex items-center gap-2.5 text-[11.5px] text-white/80">
               <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Owner-scoped Row-Level Security &amp; private media buckets</span>
+              <span>Encrypted transport &amp; signed media access</span>
             </div>
           </div>
         </div>
@@ -102,70 +94,51 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           {!initialized ? (
             <div className="flex flex-col items-center justify-center py-14 gap-3 text-[var(--ink-muted)]">
               <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
-              <span className="text-xs font-mono-ui uppercase tracking-wider">Restoring studio session…</span>
+              <span className="text-xs font-mono-ui uppercase tracking-wider">Opening studio…</span>
             </div>
           ) : !isFirebaseConfigured ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <Badge tone="amber">Firebase Setup Required</Badge>
-                {isSupabaseConfigured && (
-                  <Badge tone="sage">
-                    <CheckCircle2 className="w-3 h-3" /> Supabase Ready
-                  </Badge>
-                )}
+            <div className="space-y-4 text-center py-8">
+              <img
+                src="/cinecore-mark.png"
+                alt="CineCore"
+                className="w-16 h-16 mx-auto object-contain cinecore-logo-float"
+              />
+              <h2 className="font-display text-2xl text-[var(--ink-primary)]">
+                Studio sign-in is temporarily unavailable
+              </h2>
+              <p className="text-xs text-[var(--ink-secondary)] max-w-sm mx-auto leading-relaxed">
+                We couldn&rsquo;t connect to authentication right now. Please refresh in a moment or check back shortly.
+              </p>
+              <div className="pt-2">
+                <Button variant="secondary" onClick={() => window.location.reload()}>
+                  Retry Connection
+                </Button>
               </div>
-
-              <div>
-                <h2 className="font-display text-3xl text-[var(--ink-primary)]">
-                  Connect your Firebase Project
-                </h2>
-                <p className="text-xs text-[var(--ink-secondary)] mt-1 leading-relaxed">
-                  Supabase is already provisioned and ready. Link your Firebase project to activate Google Sign-In and Cloud Firestore user profiles — the sign-in gate unlocks automatically once keys are in <code className="font-mono-ui bg-[var(--bg-subtle)] px-1 rounded">.env.local</code>.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-2.5 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
-                  <Database className="w-4 h-4 text-[var(--accent-teal)]" />
-                  Live Supabase Project Connected
-                </div>
-                <div className="font-mono-ui text-[10.5px] text-[var(--ink-secondary)] break-all">
-                  {supabaseUrl}
-                </div>
-                <div className="text-[11px] text-[var(--ink-muted)]">
-                  Tables: <code>cinecore_projects</code>, <code>cinecore_media</code>, <code>cinecore_project_snapshots</code> · Private Bucket: <code>cinecore-media</code>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[var(--accent-primary)]/30 bg-[var(--accent-primary-soft)] p-4 space-y-2 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
-                  <Terminal className="w-4 h-4 text-[var(--accent-primary)]" />
-                  3-Step Activation
-                </div>
-                <ol className="list-decimal list-inside space-y-1.5 text-[11.5px] text-[var(--ink-secondary)]">
-                  <li>
-                    Sign in to Firebase CLI: <code className="font-mono-ui bg-[var(--bg-surface)] px-1.5 py-0.5 rounded">npx -y firebase-tools@latest login</code>
-                  </li>
-                  <li>
-                    Create/select a Firebase project &amp; copy its Web SDK config into <code className="font-mono-ui bg-[var(--bg-surface)] px-1.5 py-0.5 rounded">.env.local</code>, then deploy <code className="font-mono-ui bg-[var(--bg-surface)] px-1.5 py-0.5 rounded">firestore.rules</code> &amp; Google Auth.
-                  </li>
-                  <li>
-                    Add your Firebase Project ID inside <strong>Supabase Dashboard → Authentication → Third-Party Auth → Firebase</strong>.
-                  </li>
-                </ol>
+              <div className="pt-4 flex items-center justify-center gap-3 text-[10.5px] text-[var(--ink-muted)]">
+                <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ink-primary)] hover:underline">
+                  Privacy Policy
+                </a>
+                <span>·</span>
+                <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ink-primary)] hover:underline">
+                  Terms of Service
+                </a>
+                <span>·</span>
+                <a href="/security.html" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ink-primary)] hover:underline">
+                  Security
+                </a>
               </div>
             </div>
           ) : (
             <div className="space-y-5">
               <div className="space-y-1">
                 <div className="font-mono-ui text-[10px] uppercase tracking-[0.18em] text-[var(--accent-primary)] flex items-center gap-1.5">
-                  <Clapperboard className="w-3.5 h-3.5" /> Welcome to CineCore
+                  <Film className="w-3.5 h-3.5" /> Welcome to CineCore
                 </div>
                 <h2 className="font-display text-4xl text-[var(--ink-primary)]">
-                  {mode === 'signin' ? 'Sign in to your Studio' : 'Create your Studio Account'}
+                  {mode === 'signin' ? 'Sign in to your Studio' : 'Create your Account'}
                 </h2>
                 <p className="text-xs text-[var(--ink-secondary)]">
-                  Your scripts, scouting photos, and storyboards sync securely to Supabase; your profile lives in Cloud Firestore.
+                  Access your screenplays, drafts, storyboards, and documents from anywhere.
                 </p>
               </div>
 
@@ -194,7 +167,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
                 {loading ? 'Connecting…' : 'Continue with Google'}
               </button>
               <p className="text-[10.5px] text-center text-[var(--ink-muted)] -mt-2 leading-snug">
-                Signs in via Firebase and requests <strong>Google Drive &amp; Docs</strong> (app files only) so new documents connect directly to Drive while Supabase stores your studio data.
+                Connects with Google Drive &amp; Docs (CineCore files only) so your documents stay in sync automatically.
               </p>
 
               <div className="flex items-center gap-3 text-[10px] font-mono-ui uppercase tracking-wider text-[var(--ink-muted)]">
@@ -264,6 +237,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
                 <span>·</span>
                 <a href="/terms.html" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ink-primary)] hover:underline">
                   Terms of Service
+                </a>
+                <span>·</span>
+                <a href="/security.html" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ink-primary)] hover:underline">
+                  Security
                 </a>
               </div>
             </div>

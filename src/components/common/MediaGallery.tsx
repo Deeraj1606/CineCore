@@ -56,7 +56,7 @@ export function MediaGallery({
         if (cancelled) return;
         setErrorState({
           key: queryKey,
-          message: err?.message || 'Unable to load Supabase media (verify Third-Party Auth role claim).',
+          message: err?.message || 'Unable to load cloud files right now.',
         });
         setResolvedKey(queryKey);
       });
@@ -71,7 +71,7 @@ export function MediaGallery({
     setUploading(true);
     setErrorState(null);
     try {
-      // Ensure project row exists in Supabase Postgres before inserting media FK
+      // Ensure project exists in Cloud Library before saving file metadata
       await syncActiveProjectToCloud({ silent: true });
       const record = await uploadProjectMedia({
         ownerId: user.uid,
@@ -82,9 +82,9 @@ export function MediaGallery({
       });
       setItems((prev) => [record, ...prev]);
       setResolvedKey(queryKey);
-      showToast(`Uploaded "${file.name}" to Supabase Storage`, 'success');
+      showToast(`Uploaded "${file.name}"`, 'success');
     } catch (err: any) {
-      const msg = err?.message || 'Upload failed — check Supabase Third-Party Auth & Storage RLS.';
+      const msg = err?.message || 'Upload failed — please try again.';
       setErrorState({ key: queryKey, message: msg });
       showToast(msg, 'warn');
     } finally {
@@ -94,11 +94,11 @@ export function MediaGallery({
   };
 
   const handleDelete = async (rec: CineCoreMediaRecord) => {
-    if (!confirm(`Delete "${rec.file_name}" from Supabase Storage?`)) return;
+    if (!confirm(`Delete "${rec.file_name}"?`)) return;
     try {
       await deleteProjectMedia(rec);
       setItems((prev) => prev.filter((x) => x.id !== rec.id));
-      showToast('Removed media from Supabase Storage', 'info');
+      showToast('File deleted', 'info');
     } catch (err: any) {
       showToast(err?.message || 'Delete failed', 'warn');
     }
@@ -133,11 +133,11 @@ export function MediaGallery({
 
       {loading ? (
         <div className="text-[11px] text-[var(--ink-muted)] flex items-center gap-1.5 py-2">
-          <Loader2 className="w-3 h-3 animate-spin" /> Loading from Supabase…
+          <Loader2 className="w-3 h-3 animate-spin" /> Loading files…
         </div>
       ) : visibleItems.length === 0 ? (
         <div className="text-[11px] text-[var(--ink-muted)] italic py-1">
-          No cloud files uploaded yet. Click Upload to store photos, storyboards, or PDFs privately in Supabase.
+          No files uploaded yet. Click Upload to add photos, storyboards, or PDFs.
         </div>
       ) : (
         <div className={`grid gap-2.5 ${compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`}>
@@ -167,7 +167,7 @@ export function MediaGallery({
                 <button
                   onClick={() => handleDelete(rec)}
                   className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/65 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                  title="Delete from Supabase Storage"
+                  title="Delete file"
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>

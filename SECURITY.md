@@ -15,4 +15,4 @@ We will acknowledge reports as quickly as possible and coordinate a fix before p
 
 - Firebase Authentication handles user identity; short-lived Google Drive OAuth tokens are kept strictly in browser memory (never persisted to `localStorage` or IndexedDB).
 - The `cinecore-sync` Supabase Edge Function verifies RS256 Firebase ID tokens directly against Google's JWKS keys and isolates every database query and Storage path to the verified `uid`.
-- Optional Gemini AI tools use a client-side prototype cost-guard PIN (`0303`) and bring-your-own free-tier API keys. For public production hosting, proxy Gemini requests through a server-side Edge Function.
+- Optional AI Studio tools use a client-side SHA-256-hashed access PIN (stored as a salted digest, never plaintext) and session-scoped bring-your-own API keys. For high-security multi-tenant AI billing, proxy AI requests through a server-side Edge Function.

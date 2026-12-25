@@ -80,7 +80,7 @@ export function AiStudioView() {
     const ok = Boolean(getGeminiApiKey());
     setHasKey(ok);
     setError(null);
-    showToast(ok ? 'Free-tier Gemini API key saved locally in browser.' : 'Gemini API key cleared.', ok ? 'success' : 'info');
+    showToast(ok ? 'API key saved for this browser session.' : 'API key cleared.', ok ? 'success' : 'info');
   };
 
   const ensureKey = () => {
@@ -185,9 +185,9 @@ export function AiStudioView() {
   return (
     <div className="max-w-6xl mx-auto px-5 sm:px-8 py-6 space-y-5 animate-enter">
       <PageHeader
-        eyebrow="Gemini Free-Tier Prototype Studio"
+        eyebrow="Intelligent Writing & Breakdown"
         title="AI Studio"
-        subtitle="All 5 Gemini AI tools in one PIN-protected workspace (PIN: 0303). Uses the official @google/genai SDK with free-tier Google AI Studio API keys."
+        subtitle="Scene breakdown, script doctor, dialogue polish, story flow, and link suggestions in one PIN-protected workspace."
         actions={
           <Button
             size="sm"
@@ -207,7 +207,7 @@ export function AiStudioView() {
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[var(--accent-teal)]" />
                 <span className="text-xs font-bold text-[var(--ink-primary)]">
-                  Gemini API Configuration (Free Tier Recommended)
+                  API Configuration
                 </span>
                 <Badge tone={hasKey ? 'sage' : 'amber'}>{hasKey ? 'Key Ready' : 'Key Needed'}</Badge>
               </div>
@@ -231,7 +231,7 @@ export function AiStudioView() {
 
             {envConfigured ? (
               <p className="text-xs text-[var(--ink-secondary)]">
-                Using <code className="font-mono-ui">VITE_GEMINI_API_KEY</code> from your local environment.
+                Studio AI key is configured and ready.
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
@@ -261,7 +261,7 @@ export function AiStudioView() {
               </div>
             )}
             <p className="text-[11px] text-[var(--ink-muted)]">
-              Create a free key at <strong>aistudio.google.com/apikey</strong> (no paid billing required for prototype testing). For a public production release, proxy Gemini calls through a Supabase Edge Function instead of browser storage.
+              Create a key at <strong>aistudio.google.com/apikey</strong>. Keys are kept strictly in session storage and cleared when this tab closes.
             </p>
           </Card>
 

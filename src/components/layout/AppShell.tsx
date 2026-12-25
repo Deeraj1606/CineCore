@@ -84,7 +84,7 @@ const WORKSPACES: Workspace[] = [
       { id: 'links', label: 'Dynamic Links', desc: 'Love, rivalry & acts', color: '#ef4444', icon: Link2 },
       { id: 'characters', label: 'Characters', desc: 'Profiles & relations', color: '#0ea5a4', icon: Users },
       { id: 'arcs', label: 'Character Arcs', desc: 'Emotional curves', color: '#7c3aed', icon: Activity },
-      { id: 'ai', label: 'AI Studio', desc: 'Gemini (PIN 0303)', color: '#06b6d4', icon: Sparkles },
+      { id: 'ai', label: 'AI Studio', desc: 'Story & script assistant', color: '#06b6d4', icon: Sparkles },
     ],
   },
   {
@@ -101,7 +101,7 @@ const WORKSPACES: Workspace[] = [
       { id: 'sides', label: 'Sides', desc: 'Printable actor pages', color: '#2563eb', icon: FileCheck2 },
       { id: 'props', label: 'Elements & Props', desc: 'Inventory & custody', color: '#5856d6', icon: Package },
       { id: 'vault', label: 'Continuity Log', desc: 'Scene-to-scene notes', color: '#14b8a6', icon: HardDrive },
-      { id: 'ai', label: 'AI Breakdown', desc: 'Gemini (PIN 0303)', color: '#06b6d4', icon: Sparkles },
+      { id: 'ai', label: 'AI Breakdown', desc: 'Smart element tagging', color: '#06b6d4', icon: Sparkles },
     ],
   },
   {
@@ -130,7 +130,7 @@ const WORKSPACES: Workspace[] = [
     tabs: [
       { id: 'contacts', label: 'Project Contacts', desc: 'Unified directory', color: '#e11d74', icon: Contact },
       { id: 'calendars', label: 'Calendars', desc: 'Timeline & milestones', color: '#f43f8e', icon: CalendarDays },
-      { id: 'media', label: 'Media Library', desc: 'Supabase file vault', color: '#db2777', icon: HardDrive },
+      { id: 'media', label: 'Media Library', desc: 'Cloud file library', color: '#db2777', icon: HardDrive },
       { id: 'cast', label: 'Cast & Actors', desc: 'Talent & conflicts', color: '#ff2d55', icon: UserCheck },
       { id: 'crew', label: 'Crew', desc: 'Departments & rates', color: '#be185d', icon: Briefcase },
     ],
@@ -311,13 +311,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {/* Brand Badge → Projects Hub */}
             <button
               onClick={() => setActivePage('projects')}
-              className="w-10 h-10 rounded-[12px] accent-gradient-bg flex items-center justify-center shadow-md hover:scale-105 transition-transform cursor-pointer"
+              className="w-10 h-10 rounded-[12px] flex items-center justify-center cursor-pointer cinecore-mark-icon"
               title="All Projects & Create New"
               aria-label="Open Projects Hub"
             >
-              <svg viewBox="0 0 24 24" className="w-4.5 h-4.5 fill-white">
-                <path d="M8 5v14l11-7z" />
-              </svg>
+              <img src="/cinecore-mark.png" alt="CineCore" className="w-9 h-9 object-contain select-none" />
             </button>
 
             <div className="w-6 h-px bg-[var(--border-strong)]" />
@@ -460,7 +458,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => setProfileModalOpen(true)}
                 className="relative mt-1 rounded-full cursor-pointer hover:scale-105 transition-transform"
-                title={`Account & Cloud (${cloudSyncStatus})`}
+                title="Account"
               >
                 {authProfile?.photoURL ? (
                   <img
@@ -856,16 +854,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       >
                         <Plus className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
                         New Blank Screenplay
-                      </button>
-                      <button
-                        onClick={() => {
-                          createProject('MONSOON SIGNAL (DEMO)', 'demo');
-                          setProjectMenuOpen(false);
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        Load Demo Copy
                       </button>
                     </div>
                   </div>

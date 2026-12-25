@@ -137,7 +137,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({
           profile: null,
           firestoreUnavailable: unavailable,
-          profileError: unavailable ? 'Enable Cloud Firestore API to sync extended profile fields.' : null,
+          profileError: unavailable ? 'Extended profile details are currently unavailable.' : null,
           loading: false,
           error: null,
         });
@@ -162,8 +162,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         profile: null,
         firestoreUnavailable: unavailable,
         profileError: unavailable
-          ? 'Cloud Firestore API is still disabled or unreachable.'
-          : err?.message || 'Could not load user profile from Firestore.',
+          ? 'Extended profile details are currently unavailable.'
+          : err?.message || 'Could not load profile details right now.',
         loading: false,
       });
     }
@@ -171,7 +171,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signInGoogle: async () => {
     if (!auth || !googleProvider) {
-      set({ error: 'Firebase is not configured yet. Add VITE_FIREBASE_* keys to .env.local.' });
+      set({ error: 'Sign-in is temporarily unavailable. Please try again later.' });
       return;
     }
     set({ loading: true, error: null });
@@ -195,7 +195,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         loading: false,
         error:
           code === 'auth/unauthorized-domain'
-            ? 'Domain not authorized in Firebase Console. Add "localhost" (without port) to Authentication → Settings → Authorized domains.'
+            ? 'This domain is not yet authorized for Google Sign-In.'
             : err?.message || 'Google sign-in failed.',
       });
     }
@@ -245,8 +245,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           profile: null,
           firestoreUnavailable: unavailable,
           profileError: unavailable
-            ? 'Cloud Firestore API is disabled or not yet initialized in Firebase Console.'
-            : profileErr?.message || 'Could not create Firestore profile.',
+            ? 'Extended profile details are currently unavailable.'
+            : profileErr?.message || 'Could not initialize profile details.',
           loading: false,
         });
       }
@@ -277,7 +277,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   updateUserProfile: async (patch) => {
     const { user, profile } = get();
     if (!user) throw new Error('You must be signed in to update your profile.');
-    if (!profile) throw new Error('Cloud Firestore profile is not connected yet.');
+    if (!profile) throw new Error('Extended profile editing is currently unavailable.');
     const myEpoch = authEpoch;
     set({ loading: true, error: null });
     try {
@@ -286,7 +286,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ profile: { ...profile, ...patch }, loading: false });
     } catch (err: any) {
       if (myEpoch !== authEpoch || get().user?.uid !== user.uid) return;
-      set({ loading: false, error: err?.message || 'Could not update Firestore profile.' });
+      set({ loading: false, error: err?.message || 'Could not save profile changes.' });
       throw err;
     }
   },

@@ -238,7 +238,7 @@ export function DeskView() {
                 { id: 'story', label: 'Beats & Prose', meta: `${project.beats.length} beats`, icon: BookOpen },
                 { id: 'characters', label: 'Characters', meta: `${project.characters.length} cast`, icon: Users },
                 { id: 'arcs', label: 'Char Arcs', meta: 'Curves', icon: Activity },
-                { id: 'ai', label: 'AI Studio', meta: 'PIN 0303', icon: Sparkles },
+                { id: 'ai', label: 'AI Studio', meta: 'Assistant', icon: Sparkles },
               ],
             },
             {
@@ -274,7 +274,7 @@ export function DeskView() {
               tools: [
                 { id: 'contacts', label: 'Project Contacts', meta: `${project.actors.length + project.crew.length + (project.contacts || []).length} people`, icon: Contact },
                 { id: 'calendars', label: 'Calendars', meta: `${project.shootDays.length + (project.calendarEvents || []).length} events`, icon: CalendarDays },
-                { id: 'media', label: 'Media Library', meta: 'Supabase vault', icon: HardDrive },
+                { id: 'media', label: 'Media Library', meta: 'Cloud library', icon: HardDrive },
                 { id: 'cast', label: 'Cast & Actors', meta: `${project.actors.length} cast`, icon: UserCheck },
                 { id: 'crew', label: 'Crew & Depts', meta: `${project.crew.length} crew`, icon: Users },
               ],

@@ -12,6 +12,7 @@ node_modules
 functions/node_modules
 dist
 dist-ssr
+.netlify
 
 # Environment & Secrets (NEVER commit)
 .env

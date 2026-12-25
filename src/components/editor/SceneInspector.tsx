@@ -111,7 +111,7 @@ export function SceneInspector({
     { id: 'analytics', label: 'Analytics & Timings' },
     { id: 'meta', label: 'Scene Data & Status' },
     { id: 'notes', label: 'Notes & Synopsis' },
-    { id: 'tools', label: 'Auto-Link & AI (0303)' },
+    { id: 'tools', label: 'Auto-Link & AI' },
   ];
 
   return (

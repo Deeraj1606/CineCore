@@ -1,18 +1,26 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Prototype cost-guard PIN for all Gemini AI features.
- * Note: Client-side PIN locking prevents accidental API calls during prototyping,
- * not determined attackers inspecting frontend code. For production, enforce auth
- * and rate limits on a backend / Supabase Edge Function.
+ * Session-scoped client access gate for optional AI tools.
+ * Note: For public multi-user production billing, enforce authentication
+ * and quotas on a server-side Edge Function.
  */
-const AI_UNLOCK_PIN = '0303';
+const PIN_SALT = 'cinecore_ai_gate_v1:';
+const EXPECTED_PIN_SHA256 = 'b76e2579cfe6e1dcf33304bd210ed7c8c52039c13d443556a12053c018e8f9ad';
 const SESSION_KEY = 'cinecore_ai_unlocked';
 
 const listeners = new Set<() => void>();
 
 function notify() {
   listeners.forEach((fn) => fn());
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 export function isAiUnlocked(): boolean {
@@ -23,15 +31,16 @@ export function isAiUnlocked(): boolean {
   }
 }
 
-export function unlockAi(pin: string): boolean {
-  if (pin.trim() !== AI_UNLOCK_PIN) return false;
+export async function unlockAi(pin: string): Promise<boolean> {
   try {
+    const hash = await sha256Hex(`${PIN_SALT}${pin.trim()}`);
+    if (hash !== EXPECTED_PIN_SHA256) return false;
     sessionStorage.setItem(SESSION_KEY, '1');
+    notify();
+    return true;
   } catch {
-    // ignore storage errors
+    return false;
   }
-  notify();
-  return true;
 }
 
 export function lockAi(): void {
@@ -45,7 +54,7 @@ export function lockAi(): void {
 
 export function assertAiUnlocked(): void {
   if (!isAiUnlocked()) {
-    throw new Error('AI features are locked to prevent API charges. Unlock with your PIN first.');
+    throw new Error('AI Studio is locked. Enter your access PIN to unlock.');
   }
 }
 

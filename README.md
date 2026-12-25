@@ -24,7 +24,7 @@ CineCore is designed to run cleanly on **free-tier** cloud services with strict 
 | **Authentication** | Firebase Auth (Google Sign-In + Email/Password) | Identity (`user.uid`) and scoped `drive.file` OAuth token (held in memory only) |
 | **Primary Storage & DB** | Supabase Postgres + Private Storage + Edge Function (`cinecore-sync`) | Owner-scoped projects, drafts, doc links, and private media uploads (`cinecore-media`) verified via RS256 Google JWKS |
 | **Live Documents** | Google Drive & Google Docs API (`drive.file` scope) | Automated two-way sync strictly inside **`CineCore Studio / <Project>`** with deletion propagation |
-| **Optional AI** | Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) | Bring-your-own free Google AI Studio key gated by a prototype cost-guard PIN (`0303`) |
+| **Optional AI** | Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) | Bring-your-own API key kept in browser session storage, gated behind a hashed PIN |
 
 ---
 
@@ -35,7 +35,7 @@ CineCore is designed to run cleanly on **free-tier** cloud services with strict 
 - **Visualize:** Shot Lists, Storyboards (sketch + Supabase uploads), Lookbooks & Pitch View, **Dynamic Links Board** (draggable graph linking Characters, Act 1–3, Scenes, Story Flow & custom color lines like Red for Love), Nexus Graph & Universal Filter, Pacing Analytics, and 12-Theme Color Palette Studio.
 - **Plan:** Project Contacts, Production Calendars, Private Media Library, Cast & Actors, Crew & Departments, Web Series Episodes.
 - **Shoot:** Call Sheets & Shoot Days, Locations & Permits, Live Aggregated Budget, Tasks & Draft Vault (diff viewer + JSON/CSV exports).
-- **AI Studio (Optional):** Scene Auto-Breakdown, Script Doctor, Dialogue Polish, Story Flow AI, and Dynamic Link Suggester using free-tier Gemini keys.
+- **AI Studio (Optional):** Scene Auto-Breakdown, Script Doctor, Dialogue Polish, Story Flow AI, and Dynamic Link Suggester using session-scoped API keys.
 
 ---
 

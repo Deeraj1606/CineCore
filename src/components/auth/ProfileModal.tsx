@@ -9,8 +9,6 @@ import { Badge, Button, Field, Input, Modal, Select, Textarea } from '../common/
 interface ProfileFormProps {
   user: User;
   profile: CineCoreUserProfile | null;
-  firestoreUnavailable: boolean;
-  profileError: string | null;
   loading: boolean;
   onRefreshProfile: () => Promise<void>;
   onSave: (patch: {
@@ -32,8 +30,6 @@ interface ProfileFormProps {
 function ProfileModalForm({
   user,
   profile,
-  firestoreUnavailable,
-  profileError,
   loading,
   onRefreshProfile,
   onSave,
@@ -59,7 +55,7 @@ function ProfileModalForm({
       onSubmit={async (e) => {
         e.preventDefault();
         if (!profile) {
-          showToast('Cloud Firestore is not connected yet — scripts & media still sync to Supabase.', 'warn');
+          showToast('Extended profile editing is unavailable right now — your projects are unaffected.', 'warn');
           return;
         }
         try {
@@ -74,10 +70,10 @@ function ProfileModalForm({
             defaultCurrency,
             onboardingCompleted: true,
           });
-          showToast('Profile saved to Cloud Firestore', 'success');
+          showToast('Profile saved', 'success');
           onClose();
         } catch {
-          showToast('Failed to save profile — check Firestore rules & setup.', 'warn');
+          showToast('Could not save profile changes right now.', 'warn');
         }
       }}
       className="space-y-3.5"
@@ -85,11 +81,7 @@ function ProfileModalForm({
       {!profile && (
         <div className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 text-xs text-[var(--ink-secondary)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex-1 min-w-[200px]">
-            <strong className="text-[var(--ink-primary)]">Optional Firestore Profile:</strong>{' '}
-            {firestoreUnavailable
-              ? `Cloud Firestore API is currently disabled on ${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'your Firebase project'}.`
-              : profileError || 'Extended profile fields sync once Cloud Firestore is enabled.'}{' '}
-            Your authentication, Supabase storage, and Google Docs work independently.
+            Extended profile details are currently unavailable. Your screenplays, cloud library, and Google Docs remain active.
           </div>
           <Button type="button" size="sm" variant="secondary" disabled={loading} onClick={() => onRefreshProfile()}>
             <RefreshCw className="w-3.5 h-3.5" /> Retry
@@ -139,7 +131,7 @@ function ProfileModalForm({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={loading || !profile}>
-            <Save className="w-3.5 h-3.5" /> Save to Firestore
+            <Save className="w-3.5 h-3.5" /> Save Profile
           </Button>
         </div>
       </div>
@@ -153,8 +145,6 @@ export function ProfileModal() {
     setProfileModalOpen,
     user,
     profile,
-    firestoreUnavailable,
-    profileError,
     refreshProfile,
     updateUserProfile,
     connectGoogleDrive,
@@ -175,14 +165,14 @@ export function ProfileModal() {
 
   const shownName = profile?.displayName || user.displayName || user.email?.split('@')[0] || 'Filmmaker';
   const shownPhoto = profile?.photoURL || user.photoURL || '';
-  const formKey = `${user.uid}:${profile ? 'fs' : 'fallback'}`;
+  const formKey = `${user.uid}:${profile ? 'loaded' : 'basic'}`;
 
   return (
     <Modal
       open={profileModalOpen}
       onClose={() => setProfileModalOpen(false)}
-      title="Account & Connected Services"
-      subtitle="Firebase (Auth) · Supabase (Primary Storage & DB) · Google Drive/Docs (Live Documents)."
+      title="Account"
+      subtitle="Manage your filmmaker profile, cloud status, and Google Drive connection."
       width="max-w-2xl"
     >
       <div className="space-y-5">
@@ -199,26 +189,15 @@ export function ProfileModal() {
             <div>
               <div className="font-semibold text-sm text-[var(--ink-primary)]">{shownName}</div>
               <div className="text-xs text-[var(--ink-muted)]">{user.email}</div>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(user.uid);
-                  showToast('Copied Firebase UID (Supabase owner_id)', 'info');
-                }}
-                className="font-mono-ui text-[10px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer mt-0.5 block"
-                title="Click to copy — matches Supabase owner_id and storage folder"
-              >
-                UID: {user.uid}
-              </button>
-              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 <Badge tone="sage">
-                  <ShieldCheck className="w-3 h-3" /> Firebase Auth
+                  <ShieldCheck className="w-3 h-3" /> Signed In
                 </Badge>
-                <Badge tone={cloudSyncStatus === 'synced' ? 'teal' : cloudSyncStatus === 'error' ? 'danger' : 'amber'}>
-                  Supabase Storage: {cloudSyncStatus}
+                <Badge tone={cloudSyncStatus === 'synced' ? 'teal' : cloudSyncStatus === 'error' ? 'danger' : 'neutral'}>
+                  {cloudSyncStatus === 'syncing' ? 'Saving…' : cloudSyncStatus === 'synced' ? 'Saved' : cloudSyncStatus === 'error' ? 'Retrying' : 'Ready'}
                 </Badge>
-                <Badge tone={googleDriveConnected ? 'sage' : driveSyncStatus === 'error' ? 'danger' : 'neutral'}>
-                  Google Docs: {driveSyncStatus === 'syncing' ? 'syncing' : googleDriveConnected ? 'live' : 'connect'}
+                <Badge tone={googleDriveConnected ? 'sage' : 'neutral'}>
+                  Google Docs: {googleDriveConnected ? 'Connected' : 'Not connected'}
                 </Badge>
               </div>
             </div>
@@ -248,13 +227,13 @@ export function ProfileModal() {
           </div>
         </div>
 
-        {/* Automatic Sync Status Rows (no manual push/pull buttons) */}
+        {/* Clean Status Tiles */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
             <div className="min-w-0">
-              <div className="font-semibold text-[var(--ink-primary)] leading-tight">Firebase Auth</div>
-              <div className="text-[10.5px] text-[var(--ink-muted)] truncate">Identity active</div>
+              <div className="font-semibold text-[var(--ink-primary)] leading-tight">Profile</div>
+              <div className="text-[10.5px] text-[var(--ink-muted)] truncate">Active</div>
             </div>
           </div>
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 flex items-center gap-2.5">
@@ -267,20 +246,18 @@ export function ProfileModal() {
                     ? 'bg-emerald-500'
                     : cloudSyncStatus === 'error'
                     ? 'bg-red-500'
-                    : 'bg-amber-400'
+                    : 'bg-emerald-500/70'
                 }`}
               />
             )}
             <div className="min-w-0">
-              <div className="font-semibold text-[var(--ink-primary)] leading-tight">Supabase Storage</div>
+              <div className="font-semibold text-[var(--ink-primary)] leading-tight">Cloud Library</div>
               <div className="text-[10.5px] text-[var(--ink-muted)] truncate">
                 {cloudSyncStatus === 'syncing'
-                  ? 'Auto-syncing…'
-                  : cloudSyncStatus === 'synced'
-                  ? 'Auto-synced'
+                  ? 'Saving changes…'
                   : cloudSyncStatus === 'error'
-                  ? 'Retrying automatically'
-                  : 'Standby'}
+                  ? 'Reconnecting…'
+                  : 'All changes saved'}
               </div>
             </div>
           </div>
@@ -297,7 +274,7 @@ export function ProfileModal() {
             <div className="min-w-0">
               <div className="font-semibold text-[var(--ink-primary)] leading-tight">Google Drive</div>
               <div className="text-[10.5px] text-[var(--ink-muted)] truncate">
-                {googleDriveConnected ? 'Auto-syncing in folder' : 'Connect to enable'}
+                {googleDriveConnected ? 'Connected' : 'Optional'}
               </div>
             </div>
           </div>
@@ -308,8 +285,6 @@ export function ProfileModal() {
             key={formKey}
             user={user}
             profile={profile}
-            firestoreUnavailable={firestoreUnavailable}
-            profileError={profileError}
             loading={loading}
             onRefreshProfile={refreshProfile}
             onSave={updateUserProfile}
