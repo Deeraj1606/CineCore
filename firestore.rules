@@ -1,85 +1,242 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: {userId} (must match Firebase Auth UID: request.auth.uid)
+// Access: Strictly owner-only read, create, update, and delete.
+//         Contains PII (email, phone, location) — no cross-user or public access.
+// Fields:
+//   - uid: string (required, immutable on update, must equal userId / request.auth.uid, 1-128 chars)
+//   - email: string (required, valid email format, 1-254 chars)
+//   - displayName: string (optional, 0-120 chars)
+//   - photoURL: string | null (optional, http/https URL or empty string, 0-2048 chars)
+//   - role: string (optional, filmmaker job title enum ONLY — NOT an authorization/admin role:
+//           'Writer', 'Director', 'Producer', 'Line Producer', 'Showrunner',
+//           'AD', 'DP', 'Editor', 'Crew', 'Actor', 'Other')
+//   - studioName: string (optional, 0-120 chars)
+//   - phone: string (optional, 0-40 chars)
+//   - location: string (optional, 0-120 chars)
+//   - bio: string (optional, 0-1000 chars)
+//   - preferredTheme: string (optional, 'daylight' or 'darkroom')
+//   - preferredLanguage: string (optional, 0-20 chars)
+//   - defaultCurrency: string (optional, 0-10 chars)
+//   - providerIds: list<string> (optional, max 10 items, each non-empty string <= 64 chars)
+//   - onboardingCompleted: bool (optional)
+//   - createdAt: timestamp (required, immutable on update, must equal request.time on create)
+//   - updatedAt: timestamp (required, must equal request.time on create and when modified on update)
+//   - lastLoginAt: timestamp (optional, must equal request.time on create and when modified on update)
+//
+// Note on client writes:
+//   - Use Firestore serverTimestamp() for createdAt, updatedAt, and lastLoginAt.
+//   - Do NOT include createdAt when calling updateDoc() / setDoc(..., { merge: true }) on existing docs.
+//   - Note on `role`: this field stores a filmmaker's display job title only and is never
+//     referenced for authorization or privilege checks.
+//
+// All other collections and subcollections are denied by default.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated user
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    function isUser(uid) {
-      return isAuthenticated() && request.auth.uid == uid;
+    // Check if the authenticated user owns the document path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function getProjectData(projectId) {
-      return get(/databases/$(database)/documents/projects/$(projectId)).data;
+    // Ensure uid field matches authenticated user on create (when present)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
     }
 
-    function isProjectOwner(projectId) {
-      return isAuthenticated() && getProjectData(projectId).ownerId == request.auth.uid;
+    // Ensure uid field is not modified on update (when present)
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
     }
 
-    function isProjectMember(projectId) {
-      return isAuthenticated() && (
-        getProjectData(projectId).ownerId == request.auth.uid ||
-        (getProjectData(projectId).members != null && getProjectData(projectId).members[request.auth.uid] != null)
-      );
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
     }
 
-    function getProjectRole(projectId) {
-      return isProjectOwner(projectId) ? 'owner' : getProjectData(projectId).members[request.auth.uid].role;
+    // Validate that the document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
     }
 
-    function canReadProject(projectId) {
-      return isProjectMember(projectId);
+    // Validate that specified fields are unchanged on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function canEditProject(projectId) {
-      return isProjectOwner(projectId) || (
-        isProjectMember(projectId) && (getProjectRole(projectId) == 'owner' || getProjectRole(projectId) == 'editor')
-      );
+    // Validate optional string field type and length bounds
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
     }
 
-    // 1. User Profiles & Preferences
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() > 0 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate HTTP/HTTPS URL format (blocks javascript:, data:, etc.)
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        url.matches("^https?://[^\\s]+$");
+    }
+
+    // Validate optional/nullable photoURL field
+    function isValidOptionalPhotoURL(data) {
+      return !('photoURL' in data) ||
+        data.photoURL == null ||
+        data.photoURL == '' ||
+        isValidUrl(data.photoURL);
+    }
+
+    // Validate filmmaker job title enum (display metadata only — NOT a privilege role)
+    function isValidFilmmakerRole(role) {
+      return role is string && role in [
+        'Writer',
+        'Director',
+        'Producer',
+        'Line Producer',
+        'Showrunner',
+        'AD',
+        'DP',
+        'Editor',
+        'Crew',
+        'Actor',
+        'Other'
+      ];
+    }
+
+    // Validate a single Firebase Auth providerId entry
+    function isValidProviderIdItem(item) {
+      return item is string && item.size() > 0 && item.size() <= 64;
+    }
+
+    // Validate providerIds list type, size (<= 10), and every element (deep array inspection)
+    function isValidProviderIds(ids) {
+      return ids is list &&
+        ids.size() <= 10 &&
+        (ids.size() < 1 || isValidProviderIdItem(ids[0])) &&
+        (ids.size() < 2 || isValidProviderIdItem(ids[1])) &&
+        (ids.size() < 3 || isValidProviderIdItem(ids[2])) &&
+        (ids.size() < 4 || isValidProviderIdItem(ids[3])) &&
+        (ids.size() < 5 || isValidProviderIdItem(ids[4])) &&
+        (ids.size() < 6 || isValidProviderIdItem(ids[5])) &&
+        (ids.size() < 7 || isValidProviderIdItem(ids[6])) &&
+        (ids.size() < 8 || isValidProviderIdItem(ids[7])) &&
+        (ids.size() < 9 || isValidProviderIdItem(ids[8])) &&
+        (ids.size() < 10 || isValidProviderIdItem(ids[9]));
+    }
+
+    // Allowed schema keys for /users/{userId}
+    function allowedUserFields() {
+      return [
+        'uid',
+        'email',
+        'displayName',
+        'photoURL',
+        'role',
+        'studioName',
+        'phone',
+        'location',
+        'bio',
+        'preferredTheme',
+        'preferredLanguage',
+        'defaultCurrency',
+        'providerIds',
+        'onboardingCompleted',
+        'createdAt',
+        'updatedAt',
+        'lastLoginAt'
+      ];
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields(allowedUserFields()) &&
+        hasRequiredFields(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        isValidEmail(data.email) &&
+        isValidOptionalString(data, 'displayName', 0, 120) &&
+        isValidOptionalPhotoURL(data) &&
+        (!('role' in data) || isValidFilmmakerRole(data.role)) &&
+        isValidOptionalString(data, 'studioName', 0, 120) &&
+        isValidOptionalString(data, 'phone', 0, 40) &&
+        isValidOptionalString(data, 'location', 0, 120) &&
+        isValidOptionalString(data, 'bio', 0, 1000) &&
+        (!('preferredTheme' in data) || (data.preferredTheme is string && data.preferredTheme in ['daylight', 'darkroom'])) &&
+        isValidOptionalString(data, 'preferredLanguage', 0, 20) &&
+        isValidOptionalString(data, 'defaultCurrency', 0, 10) &&
+        (!('providerIds' in data) || isValidProviderIds(data.providerIds)) &&
+        (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow write: if isUser(userId);
+      // Strictly owner-only read (protects PII: email, phone, location)
+      // Unfiltered collection list queries are denied by Firestore.
+      allow read: if isOwner(userId);
+
+      // Owner-only create with strict schema, type, size, URL/email, and server timestamp validation
+      allow create: if isOwner(userId) &&
+        isValidUser(request.resource.data, userId) &&
+        uidUnchanged() &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt == request.time);
+
+      // Owner-only update with full schema validation, immutable uid/createdAt protection,
+      // affectedKeys allowlist, and server timestamp enforcement when timestamps change
+      allow update: if isOwner(userId) &&
+        isValidUser(request.resource.data, userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedUserFields()) &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        uidNotModified() &&
+        (!('updatedAt' in request.resource.data.diff(resource.data).affectedKeys()) ||
+          request.resource.data.updatedAt == request.time) &&
+        (!('lastLoginAt' in request.resource.data.diff(resource.data).affectedKeys()) ||
+          ('lastLoginAt' in request.resource.data && request.resource.data.lastLoginAt == request.time));
+
+      // Owner-only delete
+      allow delete: if isOwner(userId);
     }
 
-    // 2. Projects Collection
-    match /projects/{projectId} {
-      // Members and owners can read project metadata
-      allow read: if isAuthenticated() && canReadProject(projectId);
-
-      // Authenticated users can create a project where they are set as owner
-      allow create: if isAuthenticated() && 
-        request.resource.data.ownerId == request.auth.uid &&
-        request.resource.data.name is string &&
-        request.resource.data.name.size() > 0 &&
-        request.resource.data.name.size() <= 100;
-
-      // Only owners can modify membership, delete, or change ownership
-      // Editors can update name, logline, genre, status, but cannot alter members or ownerId
-      allow update: if isAuthenticated() && (
-        isProjectOwner(projectId) || (
-          canEditProject(projectId) &&
-          request.resource.data.ownerId == resource.data.ownerId &&
-          request.resource.data.members == resource.data.members
-        )
-      );
-
-      // Only the project owner can delete the project
-      allow delete: if isAuthenticated() && isProjectOwner(projectId);
-
-      // 3. Project-scoped Entities & Documents Subcollections
-      // (Screenplays, Scenes, Characters, Locations, Shots, Schedules, CallSheets, Tasks, etc.)
-      match /{subcollection}/{docId} {
-        allow read: if isAuthenticated() && canReadProject(projectId);
-        allow write: if isAuthenticated() && canEditProject(projectId);
-      }
-    }
-
-    // Default deny for all other paths
+    // Default deny for all other collections and subcollections
     match /{document=**} {
       allow read, write: if false;
     }

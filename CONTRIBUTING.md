@@ -1,21 +1,33 @@
-# Contributing Guidelines
+# Contributing to CineCore
 
-Thank you for considering contributing to this project! Please follow these steps:
+Thank you for contributing to **CineCore** — an open-source filmmaking, screenwriting, and production management studio.
 
-1. **Fork the repository** and clone your fork locally.
-2. **Create a feature branch**: `git checkout -b feature/your-feature-name`.
-3. **Write code** adhering to the project's coding style (Kotlin formatting for Android, Prettier/ESLint for JS/TS, etc.).
-4. **Add tests** where applicable.
-5. **Run the CI locally** (`./gradlew test` for Android, `npm run lint && npm run build` for Node projects) to ensure everything passes.
-6. **Commit with clear messages**.
-7. **Open a Pull Request** targeting the `main` branch. Include a concise description of the change and reference any related issues.
+## Getting Started
 
----
+1. Fork the repository and create a branch from `main`.
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Copy `.env.example` to `.env.local` and supply your own Firebase and Supabase keys (never commit `.env.local`).
+4. Start the development server:
+   ```bash
+   npm run dev
+   ```
 
-### Code of Conduct
-We expect all contributors to follow the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md).
+## Quality Checks
 
----
+Before opening a pull request, please ensure all checks pass:
 
-### Reporting Security Issues
-See `SECURITY.md` for details on how to responsibly disclose vulnerabilities.
+```bash
+npm run lint     # oxlint (0 warnings, 0 errors)
+npm test         # Node built-in unit test suite
+npm run build    # TypeScript check + Vite production build
+```
+
+## Guidelines
+
+- Keep UI changes accessible (keyboard navigation, focus rings, sufficient contrast across both Daylight and Darkroom themes).
+- Keep Supabase Edge Function (`supabase/functions/cinecore-sync/index.ts`) strictly owner-scoped via verified Firebase RS256 JWKS tokens.
+- Never commit API keys, `.env.local`, service-account JSONs, or personal OAuth tokens.
+- Keep pull requests focused and include a clear summary of changes.

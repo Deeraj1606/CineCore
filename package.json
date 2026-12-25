@@ -1,22 +1,33 @@
 {
-  "name": "cinecore-writer",
-  "version": "2.0.0",
-  "description": "Professional, fast, distraction-free screenplay writer built with Vanilla JS ES Modules, IndexedDB, Web Workers, and CSS Custom Properties.",
+  "name": "cinecore",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "node --import ./tests/register-ts.mjs --test tests/*.test.ts",
+    "preview": "vite preview"
   },
-  "keywords": [
-    "screenplay",
-    "screenwriting",
-    "writer",
-    "script",
-    "fountain",
-    "editor"
-  ],
-  "author": "Cinecore",
-  "license": "MIT",
   "dependencies": {
-    "firebase": "^13.0.0",
-    "jsdom": "^30.1.1"
+    "@google/genai": "^3.12.0",
+    "@supabase/supabase-js": "2.121.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "firebase": "13.5.1",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
   }
 }

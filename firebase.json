@@ -1,0 +1,25 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "CineCore Cinema Studio",
+        "supportEmail": "deeraj.1606@gmail.com",
+        "authorizedRedirectUris": [
+          "https://cinecoreapp.netlify.app",
+          "http://localhost:5273"
+        ]
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": ["node_modules", ".git"]
+    }
+  ]
+}
