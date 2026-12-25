@@ -759,6 +759,99 @@ Deno.serve(async (req: Request) => {
         return json(req, { ok: true });
       }
 
+      case "upsert_scene_delta": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const sceneId = typeof body.sceneId === "string" ? body.sceneId : "";
+        if (!isSafeSegment(projectId) || !isSafeSegment(sceneId)) {
+          return json(req, { error: "Invalid projectId or sceneId" }, 400);
+        }
+        await assertProjectOwned(uid, projectId);
+        const sceneData = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : {};
+        const sortOrder = safeNonNegInt(body.sortOrder, 100_000);
+        const updatedAt = typeof body.updatedAt === "string" ? body.updatedAt : new Date().toISOString();
+        const { error } = await admin.from("cinecore_scenes").upsert(
+          { owner_id: uid, project_id: projectId, scene_id: sceneId, sort_order: sortOrder, data: sceneData, updated_at: updatedAt },
+          { onConflict: "project_id,scene_id" }
+        );
+        if (error) throw error;
+        return json(req, { ok: true, updatedAt });
+      }
+
+      case "delete_scene_delta": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const sceneId = typeof body.sceneId === "string" ? body.sceneId : "";
+        if (!isSafeSegment(projectId) || !isSafeSegment(sceneId)) {
+          return json(req, { error: "Invalid projectId or sceneId" }, 400);
+        }
+        const { error } = await admin
+          .from("cinecore_scenes")
+          .delete()
+          .eq("owner_id", uid)
+          .eq("project_id", projectId)
+          .eq("scene_id", sceneId);
+        if (error) throw error;
+        return json(req, { ok: true });
+      }
+
+      case "list_scene_deltas": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
+        const { data, error } = await admin
+          .from("cinecore_scenes")
+          .select("scene_id,sort_order,data,updated_at")
+          .eq("owner_id", uid)
+          .eq("project_id", projectId)
+          .order("sort_order", { ascending: true });
+        if (error) throw error;
+        return json(req, { scenes: data || [] });
+      }
+
+      case "upsert_doc_delta": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const docId = typeof body.docId === "string" ? body.docId : "";
+        if (!isSafeSegment(projectId) || !isSafeSegment(docId)) {
+          return json(req, { error: "Invalid projectId or docId" }, 400);
+        }
+        await assertProjectOwned(uid, projectId);
+        const docData = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : {};
+        const updatedAt = typeof body.updatedAt === "string" ? body.updatedAt : new Date().toISOString();
+        const { error } = await admin.from("cinecore_documents").upsert(
+          { owner_id: uid, project_id: projectId, doc_id: docId, data: docData, updated_at: updatedAt },
+          { onConflict: "project_id,doc_id" }
+        );
+        if (error) throw error;
+        return json(req, { ok: true, updatedAt });
+      }
+
+      case "get_drive_cursor": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
+        const { data, error } = await admin
+          .from("cinecore_drive_cursors")
+          .select("page_token,updated_at")
+          .eq("owner_id", uid)
+          .eq("project_id", projectId)
+          .maybeSingle();
+        if (error) throw error;
+        return json(req, { pageToken: data?.page_token || null, updatedAt: data?.updated_at || null });
+      }
+
+      case "set_drive_cursor": {
+        const projectId = typeof body.projectId === "string" ? body.projectId : "";
+        const pageToken = typeof body.pageToken === "string" ? body.pageToken.trim().slice(0, 200) : "";
+        if (!isSafeSegment(projectId) || !pageToken) {
+          return json(req, { error: "Invalid projectId or pageToken" }, 400);
+        }
+        await assertProjectOwned(uid, projectId);
+        const updatedAt = new Date().toISOString();
+        const { error } = await admin.from("cinecore_drive_cursors").upsert(
+          { owner_id: uid, project_id: projectId, page_token: pageToken, updated_at: updatedAt },
+          { onConflict: "owner_id,project_id" }
+        );
+        if (error) throw error;
+        return json(req, { ok: true, updatedAt });
+      }
+
       case "delete_account": {
         if (body.confirm !== "DELETE_MY_DATA") {
           return json(req, { error: "Confirmation token required." }, 400);

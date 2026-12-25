@@ -476,9 +476,9 @@ export function DynamicLinksView() {
       </div>
 
       {/* Main Split: Canvas + Right Inspector / Quick Link Builder */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
         {/* Interactive SVG Canvas */}
-        <div className="flex-1 min-w-0 min-h-[420px] flex flex-col p-3 gap-2 overflow-hidden">
+        <div className="lg:flex-1 min-w-0 min-h-[380px] h-[52dvh] lg:h-auto shrink-0 lg:shrink flex flex-col p-2.5 sm:p-3 gap-2 overflow-hidden">
           {/* Layer & Relation Filter Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex flex-wrap items-center gap-1.5">

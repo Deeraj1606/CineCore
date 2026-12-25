@@ -239,3 +239,74 @@ export async function deleteCloudDocLink(
 ): Promise<void> {
   await callCineCoreSync('delete_doc_link', { projectId, docId }, { expectedUid });
 }
+
+/** Per-scene delta upsert (avoids re-uploading the whole project JSON on single-scene edits). */
+export async function upsertSceneDelta(
+  projectId: string,
+  sceneId: string,
+  sortOrder: number,
+  data: Record<string, unknown>,
+  updatedAt: string,
+  expectedUid?: string
+): Promise<void> {
+  await callCineCoreSync(
+    'upsert_scene_delta',
+    { projectId, sceneId, sortOrder, data, updatedAt },
+    { expectedUid }
+  );
+}
+
+/** Delete a single scene delta row. */
+export async function deleteSceneDelta(
+  projectId: string,
+  sceneId: string,
+  expectedUid?: string
+): Promise<void> {
+  await callCineCoreSync('delete_scene_delta', { projectId, sceneId }, { expectedUid });
+}
+
+/** Per-document delta upsert. */
+export async function upsertDocDelta(
+  projectId: string,
+  docId: string,
+  data: Record<string, unknown>,
+  updatedAt: string,
+  expectedUid?: string
+): Promise<void> {
+  await callCineCoreSync(
+    'upsert_doc_delta',
+    { projectId, docId, data, updatedAt },
+    { expectedUid }
+  );
+}
+
+/** Read stored Google Drive changes cursor token for a project. */
+export async function getDriveCursor(
+  projectId: string,
+  expectedUid?: string
+): Promise<string | null> {
+  const res = await callCineCoreSync<{ pageToken: string | null }>(
+    'get_drive_cursor',
+    { projectId },
+    { expectedUid }
+  );
+  return res.pageToken || null;
+}
+
+/** Persist updated Google Drive changes cursor token for a project. */
+export async function setDriveCursor(
+  projectId: string,
+  pageToken: string,
+  expectedUid?: string
+): Promise<void> {
+  await callCineCoreSync('set_drive_cursor', { projectId, pageToken }, { expectedUid });
+}
+
+/** Permanently wipe all cloud projects, snapshots, doc links, and media owned by the signed-in user. */
+export async function deleteAllAccountData(expectedUid?: string): Promise<{ deletedMedia: number }> {
+  return callCineCoreSync<{ deletedMedia: number }>(
+    'delete_account',
+    { confirm: 'DELETE_MY_DATA' },
+    { expectedUid }
+  );
+}

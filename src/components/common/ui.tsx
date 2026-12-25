@@ -279,7 +279,7 @@ export function Modal({
   if (!open) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 no-print modal-backdrop"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-2 sm:p-4 no-print modal-backdrop"
       onClick={onClose}
     >
       <div
@@ -287,11 +287,11 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={subtitle ? subtitleId : undefined}
-        className={`w-full ${width} max-h-[88vh] flex flex-col rounded-2xl border border-[var(--border-strong)] overflow-hidden animate-enter`}
+        className={`w-full ${width} max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-2xl border border-[var(--border-strong)] overflow-hidden animate-enter`}
         style={{ background: 'var(--bg-surface-solid)', boxShadow: '0 28px 80px -16px rgba(0,0,0,0.55)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[var(--border-subtle)]">
+        <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[var(--border-subtle)]">
           <div className="min-w-0">
             <h2 id={titleId} className="font-display text-2xl leading-tight text-[var(--ink-primary)]">{title}</h2>
             {subtitle && <p id={subtitleId} className="text-xs text-[var(--ink-muted)] mt-0.5">{subtitle}</p>}
@@ -306,7 +306,7 @@ export function Modal({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto flex-1">{children}</div>
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1">{children}</div>
       </div>
     </div>,
     document.body

@@ -304,8 +304,8 @@ export function ScreenplayStudio() {
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {/* Screenplay Studio Toolbar */}
-      <div className="no-print shrink-0 border-b border-[var(--border-subtle)] apple-glass px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2">
-        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+      <div className="no-print shrink-0 border-b border-[var(--border-subtle)] apple-glass px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 max-w-full">
+        <div className="flex items-center gap-1.5 max-w-full overflow-x-auto no-scrollbar sm:overflow-visible sm:flex-wrap">
           {/* View Mode Segmented Switch */}
           <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-0.5 shrink-0" role="group" aria-label="Screenplay view mode">
             {(
@@ -345,7 +345,7 @@ export function ScreenplayStudio() {
               style={{ backgroundColor: activeDraftColor }}
             />
             <History className="w-3 h-3 text-[var(--ink-muted)]" />
-            <span className="truncate max-w-[120px]">{project.meta.draftName || 'Drafts'}</span>
+            <span className="truncate max-w-[92px] sm:max-w-[130px]">{project.meta.draftName || 'Drafts'}</span>
           </Button>
 
           <div className="h-5 w-px bg-[var(--border-subtle)] mx-1 hidden min-[1360px]:block" />
@@ -372,7 +372,7 @@ export function ScreenplayStudio() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <div className="flex items-center gap-x-2 gap-y-1.5 max-w-full overflow-x-auto no-scrollbar sm:overflow-visible sm:flex-wrap">
           {/* Filter Cluster */}
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="relative hidden sm:block">
@@ -564,7 +564,7 @@ export function ScreenplayStudio() {
 
       {/* Compact Acts Strip — defined Acts (Act 1, Act 2, Act 3+) with counts & quick add */}
       {viewMode !== 'board' && project.scenes.length > 0 && (
-        <div className="no-print shrink-0 px-3 sm:px-4 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/55 flex items-center gap-1.5 overflow-x-auto">
+        <div className="no-print shrink-0 px-2.5 sm:px-4 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/55 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setActFilter('all')}
@@ -687,7 +687,7 @@ export function ScreenplayStudio() {
 
       {/* Main Middle Area: Paper/Board + Right Inspector */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div data-scroll-key={`screenplay:${activeScene?.id || 'empty'}`} className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+        <div data-scroll-key={`screenplay:${activeScene?.id || 'empty'}`} className="flex-1 overflow-y-auto px-2 sm:px-6 lg:px-8 py-3 sm:py-6">
           {project.scenes.length === 0 ? (
             <EmptyState
               icon={<Film className="w-6 h-6" />}

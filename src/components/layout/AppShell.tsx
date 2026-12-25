@@ -294,7 +294,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden cinema-canvas-bg text-[var(--ink-primary)] p-0 sm:p-2 sm:gap-2 relative">
+    <div className="h-[100dvh] w-full flex flex-col md:flex-row overflow-hidden cinema-canvas-bg text-[var(--ink-primary)] p-0 md:p-2 md:gap-2 relative">
       {/* Live Atmospheric Luminous Orbs (Full-App Signature Feel!) */}
       <div className="cinema-orbs-layer no-print" aria-hidden="true">
         <div className="cinema-orb cinema-orb-1" />
@@ -302,10 +302,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="cinema-orb cinema-orb-3" />
       </div>
 
-      {/* Split Rail 1: Slim Primary Workspace Icon Dock */}
+      {/* Split Rail 1: Slim Primary Workspace Icon Dock (Tablet & Desktop only — Phone uses bottom bar!) */}
       {!focusMode && (
         <aside
-          className="no-print shrink-0 w-[62px] h-full flex flex-col items-center justify-between py-3 px-1.5 sm:rounded-2xl border-r sm:border border-[var(--border-subtle)] apple-glass apple-panel-shadow z-30 select-none relative"
+          className="no-print hidden md:flex shrink-0 w-[62px] h-full flex-col items-center justify-between py-3 px-1.5 rounded-2xl border border-[var(--border-subtle)] apple-glass apple-panel-shadow z-30 select-none relative"
         >
           <div className="flex flex-col items-center gap-3 w-full">
             {/* Brand Badge → Projects Hub */}
@@ -488,9 +488,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
       )}
 
-      {/* Split Rail 2: Contextual Rich Secondary Sidebar (Changes cleanly per Workspace!) */}
+      {/* Split Rail 2: Contextual Rich Secondary Sidebar (Docked on Desktop lg+, overlay drawer on Tablet md–lg) */}
       {!focusMode && secondaryOpen && (
-        <aside className="no-print hidden lg:flex shrink-0 w-[212px] h-full flex-col sm:rounded-2xl border-r sm:border border-[var(--border-subtle)] apple-glass apple-panel-shadow overflow-hidden z-20 animate-enter relative">
+        <>
+          <div
+            className="no-print hidden md:block lg:hidden fixed inset-0 z-30 modal-backdrop"
+            onClick={() => setSecondaryOpen(false)}
+          />
+          <aside className="no-print hidden md:flex shrink-0 w-[224px] lg:w-[212px] h-[calc(100dvh-16px)] lg:h-full flex-col rounded-2xl border border-[var(--border-subtle)] apple-glass apple-panel-shadow overflow-hidden z-40 lg:z-20 animate-enter fixed md:top-2 md:left-[74px] lg:static">
           {/* Active Workspace Header (click to open full StudioBinder-style hub for this stage) */}
           <div className="px-4 pt-3.5 pb-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
             <button
@@ -767,23 +772,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
         </aside>
+        </>
       )}
 
       {/* Main Content Shell (translucent so luminous theme orbs glow behind everything!) */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden sm:rounded-2xl border-0 sm:border border-[var(--border-subtle)] bg-[var(--glass-bg)]/40 apple-panel-shadow relative z-10">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden md:rounded-2xl border-0 md:border border-[var(--border-subtle)] bg-[var(--glass-bg)]/40 apple-panel-shadow relative z-10">
         {/* Compact Frosted Top Command Bar */}
         {!focusMode && (
-          <header className="no-print h-13 shrink-0 px-3 sm:px-4 border-b border-[var(--border-subtle)] apple-glass flex items-center justify-between gap-3 z-20">
-            <div className="flex items-center gap-2 min-w-0 relative">
-              {!secondaryOpen && (
-                <button
-                  onClick={() => setSecondaryOpen(true)}
-                  className="hidden lg:flex p-1.5 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                  title="Show sidebar"
-                >
-                  <PanelLeft className="w-4 h-4" />
-                </button>
-              )}
+          <header className="no-print h-13 shrink-0 px-2.5 sm:px-4 border-b border-[var(--border-subtle)] apple-glass flex items-center justify-between gap-2 sm:gap-3 z-20">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 relative">
+              {/* Phone Brand Emblem → Projects Hub */}
+              <button
+                type="button"
+                onClick={() => setActivePage('projects')}
+                className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer cinecore-mark-icon"
+                aria-label="Open Projects Hub"
+              >
+                <img src="/cinecore-mark.png" alt="CineCore" className="w-7 h-7 object-contain select-none" />
+              </button>
+
+              <button
+                onClick={() => setSecondaryOpen((v) => !v)}
+                className={`hidden md:flex p-1.5 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer ${
+                  secondaryOpen ? 'lg:hidden' : ''
+                }`}
+                title="Toggle tools panel"
+                aria-label="Toggle tools panel"
+              >
+                <PanelLeft className="w-4 h-4" />
+              </button>
 
               <button
                 onClick={() => setProjectMenuOpen((v) => !v)}
@@ -907,7 +924,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Button
                 size="sm"
                 variant={dictationOpen ? 'primary' : 'secondary'}
-                className="rounded-full px-3"
+                className="rounded-full px-2.5 sm:px-3"
                 onClick={() => {
                   if (activePage !== 'screenplay' && activePage !== 'story') {
                     setActivePage('screenplay');
@@ -918,13 +935,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Mic className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Dictate</span>
               </Button>
+              {/* Phone-only Quick Utilities */}
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                className="md:hidden p-2 rounded-full text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                aria-label="Search"
+              >
+                <Search className="w-3.5 h-3.5" />
+              </button>
+              {authUser && (
+                <button
+                  type="button"
+                  onClick={() => setProfileModalOpen(true)}
+                  className="md:hidden w-7 h-7 rounded-full bg-[var(--accent-primary)] text-white text-[11px] font-bold flex items-center justify-center shrink-0 cursor-pointer overflow-hidden"
+                  aria-label="Account"
+                >
+                  {authProfile?.photoURL ? (
+                    <img src={authProfile.photoURL} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    (authProfile?.displayName || authUser.email || 'U').slice(0, 1).toUpperCase()
+                  )}
+                </button>
+              )}
             </div>
           </header>
         )}
 
-        {/* Mobile sub-tabs fallback (only on small screens when secondary panel is hidden) */}
+        {/* Mobile sub-tabs strip (swipeable horizontal pills with hidden scrollbar) */}
         {!focusMode && (
-          <div className="no-print md:hidden px-3 py-2 border-b border-[var(--border-subtle)] flex items-center gap-1.5 overflow-x-auto apple-glass">
+          <div className="no-print md:hidden px-2.5 py-2 border-b border-[var(--border-subtle)] flex items-center gap-1.5 overflow-x-auto no-scrollbar apple-glass shrink-0">
             {activeWorkspace.tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activePage === tab.id;
@@ -957,13 +997,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Scrollable Workspace Content */}
         <main data-scroll-key={`main:${activePage}`} className="flex-1 min-h-0 overflow-auto relative">{children}</main>
+
+        {/* Phone Bottom Navigation Dock (native 5-stage tab bar < 768px) */}
+        {!focusMode && (
+          <nav
+            aria-label="Studio stages"
+            className="no-print md:hidden shrink-0 border-t border-[var(--border-subtle)] apple-glass grid grid-cols-5 gap-1 px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] z-30"
+          >
+            {WORKSPACES.map((ws) => {
+              const Icon = ws.icon;
+              const active = ws.id === activeWorkspace.id;
+              const hasAlert = ws.id === 'shoot' && criticalCount > 0;
+              return (
+                <button
+                  key={ws.id}
+                  type="button"
+                  onClick={() => openWorkspaceHub(ws.id)}
+                  className={`relative min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-all cursor-pointer ${
+                    active ? 'text-white shadow-sm' : 'text-[var(--ink-secondary)]'
+                  }`}
+                  style={active ? { backgroundColor: ws.accent } : undefined}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="leading-none">{ws.short}</span>
+                  {hasAlert && (
+                    <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-[#ff3b30] ring-2 ring-[var(--bg-surface)]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
 
       {/* Apple Floating Toast */}
       {toast && (
         <div
           onClick={clearToast}
-          className="no-print fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-full border border-[var(--border-strong)] bg-[var(--ink-primary)] text-[var(--ink-inverse)] text-xs font-medium shadow-xl cursor-pointer animate-enter flex items-center gap-2"
+          className="no-print fixed bottom-[76px] md:bottom-5 left-3 right-3 md:left-auto md:right-5 z-50 px-4 py-2.5 rounded-full border border-[var(--border-strong)] bg-[var(--ink-primary)] text-[var(--ink-inverse)] text-xs font-medium shadow-xl cursor-pointer animate-enter flex items-center justify-center md:justify-start gap-2"
         >
           <span
             className={`w-2 h-2 rounded-full ${

@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node --import ./tests/register-ts.mjs --test tests/*.test.ts",
+    "test:e2e": "node tests/e2e-smoke.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

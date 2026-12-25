@@ -35,7 +35,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (!initialized) return null;
 
   return (
-    <div className="min-h-screen w-screen cinema-canvas-bg flex items-center justify-center p-5 relative overflow-hidden">
+    <div className="min-h-[100dvh] w-full cinema-canvas-bg flex items-center justify-center p-3 sm:p-5 relative overflow-x-clip">
       <div className="cinema-orbs-layer" aria-hidden="true">
         <div className="cinema-orb cinema-orb-1" />
         <div className="cinema-orb cinema-orb-2" />
@@ -48,7 +48,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       >
         {/* Left Atmospheric Brand Panel */}
         <div
-          className="lg:col-span-5 p-8 sm:p-10 flex flex-col justify-between text-white relative overflow-hidden"
+          className="lg:col-span-5 p-6 sm:p-8 lg:p-10 flex flex-col justify-between text-white relative overflow-hidden"
           style={{
             background:
               'radial-gradient(circle at 20% 18%, rgba(255,138,0,0.2), transparent 52%), radial-gradient(circle at 86% 88%, rgba(225,29,116,0.22), transparent 54%), #0d0c11',
@@ -62,7 +62,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
               <img
                 src="/cinecore-wordmark.png"
                 alt="CineCore"
-                className="w-48 h-auto object-contain cinecore-logo-float select-none"
+                className="w-36 sm:w-48 h-auto object-contain cinecore-logo-float select-none"
               />
             </div>
 
@@ -93,7 +93,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Right Auth Panel */}
-        <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-center space-y-6">
+        <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-center space-y-5 sm:space-y-6">
           {!isFirebaseConfigured ? (
             <div className="space-y-4 text-center py-8">
               <img

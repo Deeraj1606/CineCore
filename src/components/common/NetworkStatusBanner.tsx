@@ -48,7 +48,7 @@ export function NetworkStatusBanner() {
 
   return (
     <div
-      className="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full border border-[var(--border-strong)] apple-glass shadow-xl flex items-center gap-2.5 text-xs font-medium text-[var(--ink-primary)] animate-enter"
+      className="no-print fixed bottom-[78px] md:bottom-5 left-1/2 -translate-x-1/2 max-w-[92vw] z-50 px-4 py-2 rounded-full border border-[var(--border-strong)] apple-glass shadow-xl flex items-center gap-2 text-xs font-medium text-[var(--ink-primary)] animate-enter whitespace-nowrap"
       role="status"
       aria-live="polite"
     >

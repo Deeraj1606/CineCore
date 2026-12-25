@@ -367,8 +367,10 @@
   body,
   #root {
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
+    overflow-x: clip;
     background-color: var(--bg-canvas);
     color: var(--ink-primary);
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
@@ -716,10 +718,24 @@
   position: relative;
 }
 
+/* Hide scrollbars cleanly for horizontal chip strips on phone/tablet */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
 @media (max-width: 900px) {
   .script-page {
     padding: 32px 24px 48px 28px;
     border-radius: 12px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .script-page {
+    padding: 22px 14px 44px 16px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.45;
   }
 }
 

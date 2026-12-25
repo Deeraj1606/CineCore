@@ -14,6 +14,23 @@ const folderPromiseCache = new Map<string, Promise<{ id: string; url: string }>>
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const GOOGLE_DOC_ID_RE = /^[a-zA-Z0-9_-]{20,120}$/;
+const DRIVE_TIMEOUT_MS = 15_000;
+
+/** Bounded fetch helper so stalled Drive requests never hang the editor. */
+async function driveFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = globalThis.setTimeout(() => ctrl.abort(), DRIVE_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Google Drive request timed out — please check your connection.');
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
 
 export function setGoogleDriveAccessToken(token: string | null, ttlMinutes = 50): void {
   if (!token) {
@@ -122,7 +139,7 @@ async function findOrCreateFolder(name: string, parentId?: string): Promise<{ id
   const q = encodeURIComponent(
     `name = '${safeQueryName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false${parentClause}`
   );
-  const findRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`, {
+  const findRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!findRes.ok) throw handleGoogleApiError(findRes.status, await findRes.text());
@@ -350,7 +367,7 @@ export async function pushCineCoreDocToGoogle(params: {
 /** Moves a deleted CineCore document's Google Doc to Drive Trash (reversible, safe deletion propagation) */
 export async function trashGoogleDoc(docId: string): Promise<void> {
   const token = await ensureToken();
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(docId)}`, {
+  const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(docId)}`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -360,4 +377,57 @@ export async function trashGoogleDoc(docId: string): Promise<void> {
   });
   if (res.status === 404) return;
   if (!res.ok) throw handleGoogleApiError(res.status, await res.text());
+}
+
+/** Fetches the current Google Drive changes cursor for lightweight incremental polling. */
+export async function getDriveStartPageToken(): Promise<string> {
+  const token = await ensureToken();
+  const res = await driveFetch('https://www.googleapis.com/drive/v3/changes/startPageToken', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw handleGoogleApiError(res.status, await res.text());
+  const data = (await res.json()) as { startPageToken?: string };
+  if (!data.startPageToken) throw new Error('Missing Drive startPageToken.');
+  return data.startPageToken;
+}
+
+export interface DriveChangeItem {
+  fileId: string;
+  removed: boolean;
+  name?: string;
+  modifiedTime?: string;
+  trashed?: boolean;
+}
+
+/** Lists only Drive files created/changed/trashed since the stored cursor token. */
+export async function listDriveChangesSinceCursor(pageToken: string): Promise<{
+  changes: DriveChangeItem[];
+  newStartPageToken: string;
+}> {
+  const token = await ensureToken();
+  const url = `https://www.googleapis.com/drive/v3/changes?pageToken=${encodeURIComponent(pageToken)}&fields=newStartPageToken,nextPageToken,changes(fileId,removed,file(id,name,modifiedTime,trashed))&pageSize=50&includeRemoved=true`;
+  const res = await driveFetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw handleGoogleApiError(res.status, await res.text());
+  const data = (await res.json()) as {
+    newStartPageToken?: string;
+    nextPageToken?: string;
+    changes?: Array<{
+      fileId?: string;
+      removed?: boolean;
+      file?: { id?: string; name?: string; modifiedTime?: string; trashed?: boolean };
+    }>;
+  };
+  const changes: DriveChangeItem[] = (data.changes || [])
+    .filter((c) => Boolean(c.fileId))
+    .map((c) => ({
+      fileId: c.fileId!,
+      removed: Boolean(c.removed),
+      name: c.file?.name,
+      modifiedTime: c.file?.modifiedTime,
+      trashed: Boolean(c.file?.trashed),
+    }));
+  return {
+    changes,
+    newStartPageToken: data.newStartPageToken || data.nextPageToken || pageToken,
+  };
 }

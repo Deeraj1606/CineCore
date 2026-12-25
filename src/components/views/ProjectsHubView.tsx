@@ -138,7 +138,7 @@ export function ProjectsHubView() {
   const displayName = authProfile?.displayName || authUser?.displayName || authUser?.email?.split('@')[0] || 'Filmmaker';
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden cinema-canvas-bg text-[var(--ink-primary)] relative">
+    <div className="h-[100dvh] w-full flex flex-col overflow-hidden cinema-canvas-bg text-[var(--ink-primary)] relative">
       {/* Ambient Orbs */}
       <div className="cinema-orbs-layer no-print" aria-hidden="true">
         <div className="cinema-orb cinema-orb-1" />
@@ -147,22 +147,22 @@ export function ProjectsHubView() {
       </div>
 
       {/* Clean Launcher Top Bar */}
-      <header className="relative z-20 shrink-0 h-15 px-5 sm:px-8 border-b border-[var(--border-subtle)] apple-glass flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <header className="relative z-20 shrink-0 h-15 px-3.5 sm:px-8 border-b border-[var(--border-subtle)] apple-glass flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <img
             src="/cinecore-mark.png"
             alt="CineCore"
-            className="w-9 h-9 object-contain cinecore-mark-icon select-none"
+            className="w-9 h-9 shrink-0 object-contain cinecore-mark-icon select-none"
           />
-          <div>
+          <div className="min-w-0">
             <div className="font-display text-2xl leading-none tracking-wide">cinecore</div>
-            <div className="font-mono-ui text-[9px] uppercase tracking-[0.22em] text-[var(--ink-muted)]">
+            <div className="font-mono-ui text-[8.5px] sm:text-[9px] uppercase tracking-[0.18em] sm:tracking-[0.22em] text-[var(--ink-muted)] whitespace-nowrap truncate">
               projects &amp; writer studio
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {cloudSyncStatus === 'synced' && (
             <Badge tone="sage" className="hidden sm:inline-flex">
               Saved
@@ -181,7 +181,7 @@ export function ProjectsHubView() {
               type="button"
               onClick={() => setProfileModalOpen(true)}
               aria-label="Open account and cloud settings"
-              className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:bg-[var(--bg-subtle)] cursor-pointer focus-ring"
+              className="flex items-center gap-2 p-1 sm:pl-1 sm:pr-3 sm:py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:bg-[var(--bg-subtle)] cursor-pointer focus-ring"
             >
               <span className="w-7 h-7 rounded-full bg-[var(--accent-primary)] text-white text-xs font-bold flex items-center justify-center">
                 {displayName.slice(0, 1).toUpperCase()}
@@ -214,13 +214,13 @@ export function ProjectsHubView() {
             </div>
           </div>
 
-          {/* Search & Format Filter Pills */}
+          {/* Search & Format Filter Pills (single swipeable row on phone!) */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
               <button
                 type="button"
                 onClick={() => setFormatFilter('all')}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-all ${
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap shrink-0 ${
                   formatFilter === 'all'
                     ? 'accent-gradient-bg text-white border-transparent shadow-xs'
                     : 'bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
@@ -235,7 +235,7 @@ export function ProjectsHubView() {
                     key={f.id}
                     type="button"
                     onClick={() => setFormatFilter(f.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-all ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap shrink-0 ${
                       formatFilter === f.id
                         ? 'bg-[var(--accent-primary)] text-white border-transparent shadow-xs'
                         : 'bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
