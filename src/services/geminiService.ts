@@ -111,13 +111,18 @@ export function setGeminiApiKey(key: string): void {
   }
 }
 
+let cachedAiClient: { key: string; client: GoogleGenAI } | null = null;
+
 function getClient(): GoogleGenAI {
   assertAiUnlocked();
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     throw new Error('Gemini API key is not configured. Add VITE_GEMINI_API_KEY or paste a key in settings.');
   }
-  return new GoogleGenAI({ apiKey });
+  if (!cachedAiClient || cachedAiClient.key !== apiKey) {
+    cachedAiClient = { key: apiKey, client: new GoogleGenAI({ apiKey }) };
+  }
+  return cachedAiClient.client;
 }
 
 function formatSceneForPrompt(scene: Scene, locationName: string): string {

@@ -22,6 +22,8 @@ const FALLBACK_RATES_FROM_INR: Record<string, number> = {
 };
 
 let memoryRates: FxRatesSnapshot | null = null;
+let inFlightFxFetch: Promise<FxRatesSnapshot> | null = null;
+const fxFormatCache = new Map<string, Intl.NumberFormat>();
 
 export function getCachedFxRates(): FxRatesSnapshot {
   if (memoryRates) return memoryRates;
@@ -54,33 +56,39 @@ export async function fetchLiveFxRates(force = false): Promise<FxRatesSnapshot> 
   if (!force && cached.source === 'live' && ageMs < FX_TTL_MS) {
     return cached;
   }
+  if (inFlightFxFetch) return inFlightFxFetch;
 
-  const ctrl = new AbortController();
-  const timer = globalThis.setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const res = await fetch('https://open.er-api.com/v6/latest/INR', { signal: ctrl.signal });
-    if (!res.ok) return cached;
-    const data = (await res.json()) as { result?: string; rates?: Record<string, number> };
-    if (data?.result !== 'success' || !data.rates?.USD) return cached;
-
-    const snap: FxRatesSnapshot = {
-      base: 'INR',
-      rates: { ...FALLBACK_RATES_FROM_INR, ...data.rates, INR: 1 },
-      fetchedAt: new Date().toISOString(),
-      source: 'live',
-    };
-    memoryRates = snap;
+  inFlightFxFetch = (async () => {
+    const ctrl = new AbortController();
+    const timer = globalThis.setTimeout(() => ctrl.abort(), 8000);
     try {
-      localStorage.setItem(FX_CACHE_KEY, JSON.stringify(snap));
+      const res = await fetch('https://open.er-api.com/v6/latest/INR', { signal: ctrl.signal });
+      if (!res.ok) return cached;
+      const data = (await res.json()) as { result?: string; rates?: Record<string, number> };
+      if (data?.result !== 'success' || !data.rates?.USD) return cached;
+
+      const snap: FxRatesSnapshot = {
+        base: 'INR',
+        rates: { ...FALLBACK_RATES_FROM_INR, ...data.rates, INR: 1 },
+        fetchedAt: new Date().toISOString(),
+        source: 'live',
+      };
+      memoryRates = snap;
+      try {
+        localStorage.setItem(FX_CACHE_KEY, JSON.stringify(snap));
+      } catch {
+        // ignore quota errors
+      }
+      return snap;
     } catch {
-      // ignore quota errors
+      return cached;
+    } finally {
+      globalThis.clearTimeout(timer);
+      inFlightFxFetch = null;
     }
-    return snap;
-  } catch {
-    return cached;
-  } finally {
-    globalThis.clearTimeout(timer);
-  }
+  })();
+
+  return inFlightFxFetch;
 }
 
 /** Converts an amount from `fromCurrency` to `toCurrency` using INR pivot rates. */
@@ -111,12 +119,19 @@ export function formatConvertedMoney(
   const target = (displayCurrency || projectCurrency || 'INR').toUpperCase();
   const converted = convertCurrency(amount, projectCurrency, target, snapshot);
   const locale = target === 'INR' ? 'en-IN' : 'en-US';
+  const maxFrac = converted >= 1000 || target === 'INR' || target === 'JPY' ? 0 : 2;
+  const cacheKey = `${locale}:${target}:${maxFrac}`;
   try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: target,
-      maximumFractionDigits: converted >= 1000 || target === 'INR' || target === 'JPY' ? 0 : 2,
-    }).format(converted);
+    let fmt = fxFormatCache.get(cacheKey);
+    if (!fmt) {
+      fmt = new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: target,
+        maximumFractionDigits: maxFrac,
+      });
+      fxFormatCache.set(cacheKey, fmt);
+    }
+    return fmt.format(converted);
   } catch {
     return `${target} ${Math.round(converted).toLocaleString(locale)}`;
   }

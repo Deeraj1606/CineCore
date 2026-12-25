@@ -7,13 +7,22 @@ export interface OutboxEntry {
   nextAttemptAt: number;
 }
 
+const outboxMemoryCache = new Map<string, OutboxEntry[]>();
+
 function readOutbox(uid: string): OutboxEntry[] {
   if (!uid || typeof localStorage === 'undefined') return [];
+  const cached = outboxMemoryCache.get(uid);
+  if (cached) return cached;
   try {
     const raw = localStorage.getItem(`${OUTBOX_PREFIX}${uid}`);
-    if (!raw) return [];
+    if (!raw) {
+      outboxMemoryCache.set(uid, []);
+      return [];
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    outboxMemoryCache.set(uid, list);
+    return list;
   } catch {
     return [];
   }
@@ -21,6 +30,7 @@ function readOutbox(uid: string): OutboxEntry[] {
 
 function writeOutbox(uid: string, list: OutboxEntry[]): void {
   if (!uid || typeof localStorage === 'undefined') return;
+  outboxMemoryCache.set(uid, list);
   try {
     if (list.length === 0) localStorage.removeItem(`${OUTBOX_PREFIX}${uid}`);
     else localStorage.setItem(`${OUTBOX_PREFIX}${uid}`, JSON.stringify(list));

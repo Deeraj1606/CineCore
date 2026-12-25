@@ -28,9 +28,14 @@ function lsKeyForUid(uid: string): string {
   return `cinecore_projects_fallback_v1:${uid}`;
 }
 
+// Shared singleton connection eliminates repeated IndexedDB open/close overhead during typing
+let dbSingletonPromise: Promise<IDBDatabase> | null = null;
+
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbSingletonPromise) return dbSingletonPromise;
+  dbSingletonPromise = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
+      dbSingletonPromise = null;
       reject(new Error('IndexedDB unavailable'));
       return;
     }
@@ -41,9 +46,21 @@ function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { dbSingletonPromise = null; };
+      db.onversionchange = () => {
+        db.close();
+        dbSingletonPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbSingletonPromise = null;
+      reject(req.error || new Error('IndexedDB open error'));
+    };
   });
+  return dbSingletonPromise;
 }
 
 export function saveThemePreferences(prefs: PersistedPrefs): void {
@@ -71,11 +88,10 @@ export function loadThemePreferences(): PersistedPrefs | null {
 export async function saveWorkspace(data: PersistedWorkspace, uid: string): Promise<void> {
   if (!uid) return;
   saveThemePreferences({ theme: data.theme, palette: data.palette || 'sunset' });
-  let db: IDBDatabase | null = null;
   try {
-    db = await openDB();
+    const db = await openDB();
     await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readwrite');
+      const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(data, keyForUid(uid));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
@@ -93,18 +109,15 @@ export async function saveWorkspace(data: PersistedWorkspace, uid: string): Prom
     } catch {
       // ignore storage quota errors gracefully
     }
-  } finally {
-    db?.close();
   }
 }
 
 export async function loadWorkspace(uid: string): Promise<PersistedWorkspace | null> {
   if (!uid) return null;
-  let db: IDBDatabase | null = null;
   try {
-    db = await openDB();
+    const db = await openDB();
     const res = await new Promise<PersistedWorkspace | undefined>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readonly');
+      const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(keyForUid(uid));
       req.onsuccess = () => resolve(req.result as PersistedWorkspace | undefined);
       req.onerror = () => reject(req.error);
@@ -114,8 +127,6 @@ export async function loadWorkspace(uid: string): Promise<PersistedWorkspace | n
     }
   } catch {
     // try localStorage fallback
-  } finally {
-    db?.close();
   }
   try {
     const raw = localStorage.getItem(lsKeyForUid(uid));
@@ -137,11 +148,10 @@ export async function loadWorkspace(uid: string): Promise<PersistedWorkspace | n
  */
 export async function consumeLegacyWorkspace(): Promise<PersistedWorkspace | null> {
   let found: PersistedWorkspace | null = null;
-  let db: IDBDatabase | null = null;
   try {
-    db = await openDB();
+    const db = await openDB();
     const res = await new Promise<PersistedWorkspace | undefined>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readwrite');
+      const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(LEGACY_WORKSPACE_KEY);
       req.onsuccess = () => {
@@ -157,8 +167,6 @@ export async function consumeLegacyWorkspace(): Promise<PersistedWorkspace | nul
     }
   } catch {
     // fall through to localStorage
-  } finally {
-    db?.close();
   }
   try {
     const raw = localStorage.getItem(LEGACY_LS_FALLBACK_KEY);

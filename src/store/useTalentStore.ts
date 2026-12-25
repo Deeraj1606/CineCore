@@ -31,6 +31,7 @@ const OPPS_KEY = 'cinecore_opportunities_v1';
 const APPS_KEY_PREFIX = 'cinecore_my_applications_v1:';
 const SAVED_OPPS_PREFIX = 'cinecore_saved_opps_v1:';
 const MAX_LOCAL_DATA_URL_BYTES = 1.5 * 1024 * 1024; // 1.5 MB cap for local-only fallback preview
+let talentEpoch = 0;
 
 function readJson<T>(key: string, fallback: T): T {
   if (typeof localStorage === 'undefined') return fallback;
@@ -188,6 +189,7 @@ export const useTalentStore = create<TalentState>((set, get) => ({
   cloudAvailable: true,
 
   hydrateTalentForUser: async (uid, displayName = '', city = '') => {
+    const myEpoch = ++talentEpoch;
     const localProfile =
       readJson<ArtistProfile | null>(`${PROFILE_KEY_PREFIX}${uid}`, null) ||
       createEmptyArtistProfile(uid, displayName, city);
@@ -209,6 +211,7 @@ export const useTalentStore = create<TalentState>((set, get) => ({
         fetchOpportunities({}, uid),
         fetchMyApplications(uid),
       ]);
+      if (myEpoch !== talentEpoch) return;
       const mergedProfile = remoteProfile || localProfile;
       writeJson(`${PROFILE_KEY_PREFIX}${uid}`, mergedProfile);
       writeJson(OPPS_KEY, remoteOpps);
@@ -221,12 +224,14 @@ export const useTalentStore = create<TalentState>((set, get) => ({
         cloudAvailable: true,
       });
     } catch {
+      if (myEpoch !== talentEpoch) return;
       // Backend v2 pending FIREBASE_PROJECT_ID secret — stay smoothly operational locally
       set({ loading: false, cloudAvailable: false });
     }
   },
 
   resetTalentOnSignOut: () => {
+    talentEpoch++;
     set({
       profile: null,
       myApplications: [],
@@ -380,6 +385,10 @@ export const useTalentStore = create<TalentState>((set, get) => ({
   deleteMedia: async (mediaId) => {
     const cur = get().profile;
     if (!cur) return;
+    const removed = cur.media.find((m) => m.id === mediaId);
+    if (removed?.url?.startsWith('blob:')) {
+      try { URL.revokeObjectURL(removed.url); } catch { /* ignore */ }
+    }
     const next: ArtistProfile = {
       ...cur,
       media: cur.media.filter((m) => m.id !== mediaId),

@@ -26,9 +26,11 @@ const ALLOWED_MODELS = new Set([
 ]);
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_PROMPT_CHARS = 32_000;
+const MAX_REQUEST_BYTES = 128 * 1024;
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const UPSTREAM_TIMEOUT_MS = 25_000;
+const encoder = new TextEncoder();
 
 const ALLOWED_ORIGINS_RAW = (Deno.env.get("ALLOWED_ORIGINS") || "").trim();
 const ALLOWED_ORIGINS = ALLOWED_ORIGINS_RAW
@@ -53,10 +55,15 @@ function getCorsHeaders(req: Request): Record<string, string> {
   return headers;
 }
 
-function json(req: Request, data: unknown, status = 200): Response {
+function json(req: Request, data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+    headers: {
+      ...getCorsHeaders(req),
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      ...(extraHeaders || {}),
+    },
   });
 }
 
@@ -94,7 +101,7 @@ async function verifyFirebaseUser(req: Request): Promise<string> {
     audience: FIREBASE_PROJECT_ID,
     algorithms: ["RS256"],
   });
-  if (!payload.sub || typeof payload.sub !== "string") {
+  if (!payload.sub || typeof payload.sub !== "string" || payload.sub.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(payload.sub)) {
     throw new Error("UNAUTHORIZED");
   }
   return payload.sub;
@@ -128,12 +135,33 @@ Deno.serve(async (req: Request) => {
   }
 
   if (!checkRateLimit(uid)) {
-    return json(req, { error: "Rate limit exceeded (20 requests/min). Please pause briefly." }, 429);
+    return json(
+      req,
+      { error: "Rate limit exceeded (20 requests/min). Please pause briefly." },
+      429,
+      { "Retry-After": "60" }
+    );
+  }
+
+  const contentLen = req.headers.get("content-length") || req.headers.get("Content-Length");
+  if (contentLen) {
+    const n = Number(contentLen);
+    if (Number.isFinite(n) && n > MAX_REQUEST_BYTES) {
+      return json(req, { error: "Request payload too large." }, 413);
+    }
   }
 
   let body: Record<string, unknown> = {};
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (raw.length > MAX_REQUEST_BYTES || (raw.length > MAX_REQUEST_BYTES / 4 && encoder.encode(raw).byteLength > MAX_REQUEST_BYTES)) {
+      return json(req, { error: "Request payload too large." }, 413);
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json(req, { error: "Invalid JSON body" }, 400);
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return json(req, { error: "Invalid JSON body" }, 400);
   }

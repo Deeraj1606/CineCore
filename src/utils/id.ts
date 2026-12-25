@@ -2,6 +2,7 @@ import { convertCurrency, getCachedFxRates } from '../services/currencyService';
 
 let seq = 0;
 let activeDisplayCurrencyOverride: string | null = null;
+const moneyFormatCache = new Map<string, Intl.NumberFormat>();
 
 /** Sets the signed-in user's personal display currency (e.g., Editor views INR project in USD live). */
 export function setDisplayCurrencyOverride(code: string | null): void {
@@ -43,15 +44,22 @@ export function formatMoney(amount: number, currency = 'INR', forceExactCurrency
       ? convertCurrency(amount || 0, baseCurrency, targetCurrency, getCachedFxRates())
       : amount || 0;
 
-  const locale = targetCurrency === 'INR' ? 'en-IN' : undefined;
+  const locale = targetCurrency === 'INR' ? 'en-IN' : 'default';
+  const maxFrac = targetCurrency === 'INR' || targetCurrency === 'JPY' || Math.abs(finalAmount) >= 1000 ? 0 : 2;
+  const cacheKey = `${locale}:${targetCurrency}:${maxFrac}`;
   try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: targetCurrency,
-      maximumFractionDigits: targetCurrency === 'INR' || targetCurrency === 'JPY' || Math.abs(finalAmount) >= 1000 ? 0 : 2,
-    }).format(finalAmount);
+    let fmt = moneyFormatCache.get(cacheKey);
+    if (!fmt) {
+      fmt = new Intl.NumberFormat(locale === 'default' ? undefined : locale, {
+        style: 'currency',
+        currency: targetCurrency,
+        maximumFractionDigits: maxFrac,
+      });
+      moneyFormatCache.set(cacheKey, fmt);
+    }
+    return fmt.format(finalAmount);
   } catch {
-    return `${targetCurrency} ${Math.round(finalAmount).toLocaleString(locale)}`;
+    return `${targetCurrency} ${Math.round(finalAmount).toLocaleString(locale === 'default' ? undefined : locale)}`;
   }
 }
 

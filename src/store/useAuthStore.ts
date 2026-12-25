@@ -237,10 +237,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       try {
         const profile = await ensureUserProfile(cred.user);
-        if (get().user?.uid !== cred.user.uid && myEpoch !== authEpoch) return;
+        if (get().user?.uid !== cred.user.uid || myEpoch !== authEpoch) return;
         set({ profile, firestoreUnavailable: false, profileError: null, loading: false });
       } catch (profileErr: any) {
-        if (get().user?.uid !== cred.user.uid && myEpoch !== authEpoch) return;
+        if (get().user?.uid !== cred.user.uid || myEpoch !== authEpoch) return;
         const unavailable = isFirestoreUnavailableError(profileErr);
         set({
           profile: null,

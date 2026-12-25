@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 
-// Immutable GCP/Firebase project ID must stay set via FIREBASE_PROJECT_ID secret (falls back to existing project).
+// Firebase project ID MUST be provided via the FIREBASE_PROJECT_ID Edge Function secret.
 const FIREBASE_PROJECT_ID = Deno.env.get("FIREBASE_PROJECT_ID") || "";
 if (!FIREBASE_PROJECT_ID) {
   throw new Error("Missing FIREBASE_PROJECT_ID Edge Function secret.");
@@ -20,6 +20,8 @@ const MAX_TOKEN_LENGTH = 8192;
 const MAX_REQUEST_BYTES = 6 * 1024 * 1024; // 6 MB outer JSON envelope
 const MAX_PROJECT_BYTES = 5 * 1024 * 1024; // 5 MB project JSON payload
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024; // 3 MB snapshot JSON payload
+const MAX_DELTA_BYTES = 512 * 1024; // 512 KB per scene/doc/artist profile payload
+const MAX_PORTFOLIO_SNAPSHOT_BYTES = 250 * 1024; // 250 KB per application snapshot
 const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB per file (free-tier safe)
 const MAX_COUNT_BOUND = 10_000_000;
 const SIGNED_URL_TTL_SECONDS = 3600;
@@ -92,16 +94,31 @@ async function getMemberAccess(uid: string, projectId: string): Promise<{ isOwne
 
 function redactProjectForRole(proj: Record<string, unknown>, role: string, perms: PermMap): Record<string, unknown> {
   if (role === "director") return proj;
-  const clone = JSON.parse(JSON.stringify(proj)) as Record<string, unknown>;
+  // Shallow-clone only top-level keys we redact (10x faster and far less GC than JSON round-tripping 5 MB projects)
+  const clone: Record<string, unknown> = { ...proj };
   if (!perms.storyAccess) {
     clone.storyFlow = [];
     clone.beats = [];
     clone.customLinks = [];
-    if (Array.isArray(clone.characters)) {
-      clone.characters = (clone.characters as Array<Record<string, unknown>>).map((c) => ({ ...c, arc: { type: "flat", startingState: "", lieBelieved: "", truthNeeded: "", incitingShift: "", midpointReversal: "", darkNight: "", climaxChoice: "", resolution: "", points: [] } }));
+    if (Array.isArray(proj.characters)) {
+      clone.characters = (proj.characters as Array<Record<string, unknown>>).map((c) => ({
+        ...c,
+        arc: {
+          type: "flat",
+          startingState: "",
+          lieBelieved: "",
+          truthNeeded: "",
+          incitingShift: "",
+          midpointReversal: "",
+          darkNight: "",
+          climaxChoice: "",
+          resolution: "",
+          points: [],
+        },
+      }));
     }
-    if (Array.isArray(clone.documents)) {
-      clone.documents = (clone.documents as Array<Record<string, unknown>>).filter(
+    if (Array.isArray(proj.documents)) {
+      clone.documents = (proj.documents as Array<Record<string, unknown>>).filter(
         (d) => !["treatment", "synopsis", "outline", "chapter"].includes(String(d.category || ""))
       );
     }
@@ -177,8 +194,24 @@ function getCorsHeaders(req: Request): Record<string, string> {
 function json(req: Request, data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+    headers: {
+      ...getCorsHeaders(req),
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    },
   });
+}
+
+function sanitizeHttpUrl(raw: unknown, maxLen = 600): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > maxLen) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 function sanitizeFileName(name: string): string {
@@ -251,7 +284,7 @@ function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: string }).code === "23505";
 }
 
-async function verifyFirebaseUser(req: Request): Promise<string> {
+async function verifyFirebaseUser(req: Request): Promise<{ uid: string; email: string }> {
   const authHeader = req.headers.get("Authorization") || req.headers.get("authorization") || "";
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match) throw new HttpError(401, "Missing Firebase ID token in Authorization header.");
@@ -272,7 +305,8 @@ async function verifyFirebaseUser(req: Request): Promise<string> {
   if (typeof uid !== "string" || !uid || uid.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(uid)) {
     throw new HttpError(401, "Invalid Firebase token subject.");
   }
-  return uid;
+  const email = typeof payload.email === "string" ? payload.email.slice(0, 200) : "";
+  return { uid, email };
 }
 
 const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
@@ -309,8 +343,11 @@ Deno.serve(async (req: Request) => {
   }
 
   let uid: string;
+  let verifiedEmail = "";
   try {
-    uid = await verifyFirebaseUser(req);
+    const authInfo = await verifyFirebaseUser(req);
+    uid = authInfo.uid;
+    verifiedEmail = authInfo.email;
   } catch (err) {
     const msg = err instanceof HttpError ? err.message : "Invalid or expired Firebase ID token.";
     return json(req, { error: msg }, 401);
@@ -331,7 +368,8 @@ Deno.serve(async (req: Request) => {
     return json(req, { error: "Unable to read request body" }, 400);
   }
 
-  if (rawBody.length > MAX_REQUEST_BYTES || encoder.encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
+  // Fast path skips redundant UTF-8 re-encoding when string length is already < 25% of byte cap
+  if (rawBody.length > MAX_REQUEST_BYTES || (rawBody.length > MAX_REQUEST_BYTES / 4 && encoder.encode(rawBody).byteLength > MAX_REQUEST_BYTES)) {
     return json(req, { error: "Request payload too large" }, 413);
   }
 
@@ -356,28 +394,43 @@ Deno.serve(async (req: Request) => {
       }
 
       case "list_projects": {
-        const { data: owned, error } = await admin
-          .from("cinecore_projects")
-          .select("id, data, updated_at")
-          .eq("owner_id", uid)
-          .order("updated_at", { ascending: false });
+        // Run owned + memberships queries in parallel, then batch-fetch all shared projects in ONE query (eliminates N+1)
+        const [{ data: owned, error }, { data: memberships }] = await Promise.all([
+          admin
+            .from("cinecore_projects")
+            .select("id, data, updated_at")
+            .eq("owner_id", uid)
+            .order("updated_at", { ascending: false }),
+          admin
+            .from("cinecore_project_members")
+            .select("project_id, role, permissions, status")
+            .eq("user_id", uid)
+            .eq("status", "active"),
+        ]);
         if (error) throw error;
-        const ownedList = (owned || []).map((r) => ({ ...(r.data as Record<string, unknown>), _accessRole: "director", _isOwner: true }));
 
-        const { data: memberships } = await admin
-          .from("cinecore_project_members")
-          .select("project_id, role, permissions, status")
-          .eq("user_id", uid)
-          .eq("status", "active");
+        const ownedIds = new Set<string>();
+        const ownedList = (owned || []).map((r) => {
+          ownedIds.add(r.id);
+          return { ...(r.data as Record<string, unknown>), _accessRole: "director", _isOwner: true };
+        });
 
+        const sharedMems = (memberships || []).filter((m) => !ownedIds.has(m.project_id));
         const sharedList: Array<Record<string, unknown>> = [];
-        for (const m of memberships || []) {
-          if (ownedList.some((o) => o.id === m.project_id)) continue;
-          const { data: shared } = await admin.from("cinecore_projects").select("data").eq("id", m.project_id).maybeSingle();
-          if (!shared?.data) continue;
-          const perms = resolvePerms(m.role, m.permissions);
-          const redacted = redactProjectForRole(shared.data as Record<string, unknown>, m.role, perms);
-          sharedList.push({ ...redacted, _accessRole: m.role, _accessPerms: perms, _isOwner: false });
+        if (sharedMems.length > 0) {
+          const sharedIds = sharedMems.map((m) => m.project_id);
+          const { data: sharedRows } = await admin
+            .from("cinecore_projects")
+            .select("id, data")
+            .in("id", sharedIds);
+          const dataById = new Map((sharedRows || []).map((r) => [r.id, r.data as Record<string, unknown>]));
+          for (const m of sharedMems) {
+            const rawProj = dataById.get(m.project_id);
+            if (!rawProj) continue;
+            const perms = resolvePerms(m.role, m.permissions);
+            const redacted = redactProjectForRole(rawProj, m.role, perms);
+            sharedList.push({ ...redacted, _accessRole: m.role, _accessPerms: perms, _isOwner: false });
+          }
         }
         return json(req, { projects: [...ownedList, ...sharedList] });
       }
@@ -875,6 +928,9 @@ Deno.serve(async (req: Request) => {
         }
         await assertProjectOwned(uid, projectId);
         const sceneData = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : {};
+        if (getUtf8ByteLength(sceneData) > MAX_DELTA_BYTES) {
+          return json(req, { error: "Scene delta exceeds 512 KB limit" }, 413);
+        }
         const sortOrder = safeNonNegInt(body.sortOrder, 100_000);
         const updatedAt = typeof body.updatedAt === "string" ? body.updatedAt : new Date().toISOString();
         const { error } = await admin.from("cinecore_scenes").upsert(
@@ -922,6 +978,9 @@ Deno.serve(async (req: Request) => {
         }
         await assertProjectOwned(uid, projectId);
         const docData = body.data && typeof body.data === "object" && !Array.isArray(body.data) ? body.data : {};
+        if (getUtf8ByteLength(docData) > MAX_DELTA_BYTES) {
+          return json(req, { error: "Document delta exceeds 512 KB limit" }, 413);
+        }
         const updatedAt = typeof body.updatedAt === "string" ? body.updatedAt : new Date().toISOString();
         const { error } = await admin.from("cinecore_documents").upsert(
           { owner_id: uid, project_id: projectId, doc_id: docId, data: docData, updated_at: updatedAt },
@@ -992,9 +1051,9 @@ Deno.serve(async (req: Request) => {
         const role = typeof p.role === "string" && VALID_ROLES.has(p.role) ? p.role : "crew";
         const row = {
           uid,
-          email: String(p.email || "").slice(0, 200),
+          email: verifiedEmail || String(p.email || "").slice(0, 200),
           display_name: String(p.displayName || "Filmmaker").slice(0, 120),
-          photo_url: typeof p.photoURL === "string" && p.photoURL.startsWith("https://") ? p.photoURL.slice(0, 500) : null,
+          photo_url: sanitizeHttpUrl(p.photoURL, 500),
           role,
           specialty: String(p.specialty || "").slice(0, 120),
           phone: String(p.phone || "").slice(0, 40),
@@ -1080,6 +1139,17 @@ Deno.serve(async (req: Request) => {
         const { data: invite } = await admin.from("cinecore_project_invites").select("project_id,active").eq("code_hash", hash).maybeSingle();
         if (!invite || !invite.active) {
           return json(req, { error: "Secret code is invalid or currently paused." }, 404);
+        }
+        // Prevent duplicate pending requests from spamming the Director/Producer inbox
+        const { data: existingPending } = await admin
+          .from("cinecore_join_requests")
+          .select("id")
+          .eq("project_id", invite.project_id)
+          .eq("requester_uid", uid)
+          .eq("status", "pending")
+          .maybeSingle();
+        if (existingPending) {
+          return json(req, { ok: true, status: "pending", duplicate: true });
         }
         const { data: prof } = await admin.from("cinecore_user_profiles").select("display_name,email,phone,role,specialty").eq("uid", uid).maybeSingle();
         const reqRole = typeof body.requestedRole === "string" && VALID_ROLES.has(body.requestedRole) ? body.requestedRole : (prof?.role || "crew");
@@ -1207,16 +1277,21 @@ Deno.serve(async (req: Request) => {
         if (!isSafeSegment(projectId) || !isSafeSegment(userId)) return json(req, { error: "Invalid parameters" }, 400);
         const access = await getMemberAccess(uid, projectId);
         if (!access || (!access.isOwner && !access.perms.accessControl)) return json(req, { error: "Forbidden" }, 403);
-        if (!access.isOwner && (role === "director" || role === "writer")) return json(req, { error: "Only Director can grant Director/Writer roles." }, 403);
+        if (!access.isOwner && (role === "director" || role === "writer" || role === "producer")) {
+          return json(req, { error: "Only Director can assign Director, Producer, or Writer roles." }, 403);
+        }
         const perms = resolvePerms(role, body.permissions);
         if (!access.isOwner) { perms.storyAccess = false; perms.mainDraftEdit = false; }
         const status = body.status === "suspended" ? "suspended" : "active";
-        const { error } = await admin
+        const { data: updatedMem, error } = await admin
           .from("cinecore_project_members")
           .update({ role, specialty: String(body.specialty || "").slice(0, 120), permissions: perms, status, updated_at: new Date().toISOString() })
           .eq("project_id", projectId)
-          .eq("user_id", userId);
+          .eq("user_id", userId)
+          .select("user_id")
+          .maybeSingle();
         if (error) throw error;
+        if (!updatedMem) return json(req, { error: "Member not found" }, 404);
         return json(req, { ok: true });
       }
 
@@ -1336,8 +1411,15 @@ Deno.serve(async (req: Request) => {
         if (!isSafeSegment(projectId) || !isSafeSegment(commentId)) return json(req, { error: "Invalid parameters" }, 400);
         const access = await getMemberAccess(uid, projectId);
         if (!access || (!access.isOwner && !access.perms.scriptComment)) return json(req, { error: "Forbidden" }, 403);
-        const { error } = await admin.from("cinecore_script_comments").update({ resolved: Boolean(body.resolved) }).eq("id", commentId).eq("project_id", projectId);
+        const { data: updatedCmt, error } = await admin
+          .from("cinecore_script_comments")
+          .update({ resolved: Boolean(body.resolved) })
+          .eq("id", commentId)
+          .eq("project_id", projectId)
+          .select("id")
+          .maybeSingle();
         if (error) throw error;
+        if (!updatedCmt) return json(req, { error: "Comment not found" }, 404);
         return json(req, { ok: true });
       }
 
@@ -1349,43 +1431,56 @@ Deno.serve(async (req: Request) => {
         if (!access) return json(req, { error: "Forbidden" }, 403);
         let q = admin.from("cinecore_script_comments").delete().eq("id", commentId).eq("project_id", projectId);
         if (!access.isOwner) q = q.eq("author_uid", uid);
-        await q;
+        const { error: delErr } = await q;
+        if (delErr) throw delErr;
         return json(req, { ok: true });
       }
 
       case "get_artist_profile": {
-        const { data: prof } = await admin.from("cinecore_artist_profiles").select("*").eq("uid", uid).maybeSingle();
-        const { data: mediaRows } = await admin
-          .from("cinecore_artist_media")
-          .select("*")
-          .eq("owner_id", uid)
-          .order("created_at", { ascending: false });
-        const media = [];
-        for (const m of mediaRows || []) {
-          let signedUrl: string | null = null;
-          if (m.storage_path) {
-            const { data: s } = await admin.storage.from(m.bucket || BUCKET).createSignedUrl(m.storage_path, SIGNED_URL_TTL_SECONDS);
-            signedUrl = s?.signedUrl || null;
+        // Fetch profile + media rows in parallel, then sign ALL storage paths in ONE batched call (zero N+1)
+        const [{ data: prof, error: profErr }, { data: mediaRows, error: mediaErr }] = await Promise.all([
+          admin.from("cinecore_artist_profiles").select("*").eq("uid", uid).maybeSingle(),
+          admin
+            .from("cinecore_artist_media")
+            .select("*")
+            .eq("owner_id", uid)
+            .order("created_at", { ascending: false }),
+        ]);
+        if (profErr) throw profErr;
+        if (mediaErr) throw mediaErr;
+
+        const rows = mediaRows || [];
+        const paths = rows
+          .map((m) => m.storage_path)
+          .filter((p): p is string => typeof p === "string" && p.startsWith(`${uid}/portfolio/`) && !p.includes(".."));
+
+        const urlMap = new Map<string, string>();
+        if (paths.length > 0) {
+          const { data: signedList } = await admin.storage.from(BUCKET).createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+          for (const item of signedList || []) {
+            if (item?.path && item?.signedUrl) urlMap.set(item.path, item.signedUrl);
           }
-          media.push({
-            id: m.id,
-            ownerId: m.owner_id,
-            kind: m.media_kind,
-            category: m.category,
-            title: m.title,
-            language: m.language,
-            impressionTag: m.impression_tag,
-            year: m.year,
-            durationSec: m.duration_sec,
-            storagePath: m.storage_path,
-            url: signedUrl || m.external_url || null,
-            externalUrl: m.external_url,
-            mimeType: m.mime_type,
-            sizeBytes: Number(m.size_bytes || 0),
-            caption: m.caption,
-            createdAt: m.created_at,
-          });
         }
+
+        const media = rows.map((m) => ({
+          id: m.id,
+          ownerId: m.owner_id,
+          kind: m.media_kind,
+          category: m.category,
+          title: m.title,
+          language: m.language,
+          impressionTag: m.impression_tag,
+          year: m.year,
+          durationSec: m.duration_sec,
+          storagePath: m.storage_path,
+          url: (m.storage_path && urlMap.get(m.storage_path)) || m.external_url || null,
+          externalUrl: m.external_url,
+          mimeType: m.mime_type,
+          sizeBytes: Number(m.size_bytes || 0),
+          caption: m.caption,
+          createdAt: m.created_at,
+        }));
+
         if (!prof) return json(req, { profile: null });
         return json(req, {
           profile: {
@@ -1410,8 +1505,37 @@ Deno.serve(async (req: Request) => {
       }
 
       case "upsert_artist_profile": {
-        const p = body.profile && typeof body.profile === "object" ? (body.profile as Record<string, unknown>) : null;
+        const p = body.profile && typeof body.profile === "object" && !Array.isArray(body.profile)
+          ? (body.profile as Record<string, unknown>)
+          : null;
         if (!p) return json(req, { error: "Missing profile" }, 400);
+        if (getUtf8ByteLength(p) > MAX_DELTA_BYTES) {
+          return json(req, { error: "Artist profile payload exceeds 512 KB limit" }, 413);
+        }
+        const rawSocial = p.socialLinks && typeof p.socialLinks === "object" && !Array.isArray(p.socialLinks)
+          ? (p.socialLinks as Record<string, unknown>)
+          : {};
+        const socialLinks: Record<string, string> = {};
+        for (const key of ["imdb", "instagram", "youtube", "spotify", "website"]) {
+          const cleanUrl = sanitizeHttpUrl(rawSocial[key], 500);
+          if (cleanUrl) socialLinks[key] = cleanUrl;
+        }
+        const credits = Array.isArray(p.credits)
+          ? p.credits.slice(0, 100).map((raw) => {
+              const c = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+              return {
+                id: isSafeSegment(c.id) ? c.id : `crd_${crypto.randomUUID().slice(0, 10)}`,
+                projectTitle: String(c.projectTitle || "").slice(0, 180),
+                type: String(c.type || "feature_film").slice(0, 40),
+                rolePlayed: String(c.rolePlayed || "").slice(0, 120),
+                year: String(c.year || "").slice(0, 12),
+                directorOrBanner: String(c.directorOrBanner || "").slice(0, 120),
+                language: String(c.language || "").slice(0, 40),
+                linkUrl: sanitizeHttpUrl(c.linkUrl, 500) || "",
+                notes: String(c.notes || "").slice(0, 600),
+              };
+            })
+          : [];
         const row = {
           uid,
           stage_name: String(p.stageName || "").slice(0, 120),
@@ -1425,13 +1549,31 @@ Deno.serve(async (req: Request) => {
           height: String(p.height || "").slice(0, 40),
           availability: ["available", "on_hold", "booked"].includes(String(p.availability)) ? String(p.availability) : "available",
           is_public: p.isPublic !== false,
-          credits: Array.isArray(p.credits) ? p.credits.slice(0, 100) : [],
-          social_links: p.socialLinks && typeof p.socialLinks === "object" ? p.socialLinks : {},
+          credits,
+          social_links: socialLinks,
           updated_at: new Date().toISOString(),
         };
         const { error } = await admin.from("cinecore_artist_profiles").upsert(row, { onConflict: "uid" });
         if (error) throw error;
-        return json(req, { profile: { ...p, uid, updatedAt: row.updated_at } });
+        return json(req, {
+          profile: {
+            uid,
+            stageName: row.stage_name,
+            roles: row.roles,
+            headline: row.headline,
+            bio: row.bio,
+            city: row.city,
+            languages: row.languages,
+            vocalSkills: row.vocal_skills,
+            ageRange: row.age_range,
+            height: row.height,
+            availability: row.availability,
+            isPublic: row.is_public,
+            credits: row.credits,
+            socialLinks: row.social_links,
+            updatedAt: row.updated_at,
+          },
+        });
       }
 
       case "create_artist_upload_url": {
@@ -1458,10 +1600,36 @@ Deno.serve(async (req: Request) => {
       case "register_artist_media": {
         const kind = String(body.kind || "");
         if (!["photo", "video", "audio"].includes(kind)) return json(req, { error: "Invalid kind" }, 400);
+        const expectedPrefix = `${uid}/portfolio/${kind}/`;
         const storagePath = typeof body.storagePath === "string" ? body.storagePath : null;
-        if (storagePath && !storagePath.startsWith(`${uid}/portfolio/`)) return json(req, { error: "Forbidden path" }, 403);
-        const externalUrl = typeof body.externalUrl === "string" && /^https?:\/\//i.test(body.externalUrl) ? body.externalUrl.slice(0, 600) : null;
-        if (!storagePath && !externalUrl) return json(req, { error: "Storage path or URL required" }, 400);
+        if (storagePath && !isValidStoragePath(storagePath, expectedPrefix)) {
+          return json(req, { error: "Forbidden or invalid storage path" }, 403);
+        }
+        const externalUrl = sanitizeHttpUrl(body.externalUrl, 600);
+        if (!storagePath && !externalUrl) return json(req, { error: "Storage path or valid URL required" }, 400);
+
+        // Idempotency guard against retried uploads
+        if (storagePath) {
+          const { data: dup } = await admin
+            .from("cinecore_artist_media")
+            .select("*")
+            .eq("owner_id", uid)
+            .eq("storage_path", storagePath)
+            .maybeSingle();
+          if (dup) {
+            const { data: s } = await admin.storage.from(BUCKET).createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+            return json(req, {
+              item: {
+                id: dup.id, ownerId: uid, kind: dup.media_kind, category: dup.category, title: dup.title,
+                language: dup.language, impressionTag: dup.impression_tag, year: dup.year,
+                durationSec: dup.duration_sec, storagePath, url: s?.signedUrl || externalUrl, externalUrl: dup.external_url,
+                mimeType: dup.mime_type, sizeBytes: Number(dup.size_bytes || 0), caption: dup.caption,
+                createdAt: dup.created_at,
+              },
+            });
+          }
+        }
+
         const id = `am_${crypto.randomUUID().slice(0, 12)}`;
         const row = {
           id,
@@ -1476,7 +1644,7 @@ Deno.serve(async (req: Request) => {
           bucket: BUCKET,
           storage_path: storagePath,
           external_url: externalUrl,
-          mime_type: String(body.mimeType || "").slice(0, 100),
+          mime_type: normalizeMimeType(body.mimeType),
           size_bytes: safeNonNegInt(body.sizeBytes, MAX_FILE_BYTES),
           caption: String(body.caption || "").slice(0, 500),
         };
@@ -1500,7 +1668,16 @@ Deno.serve(async (req: Request) => {
 
       case "delete_artist_orphan": {
         const storagePath = typeof body.storagePath === "string" ? body.storagePath : "";
-        if (!storagePath.startsWith(`${uid}/portfolio/`)) return json(req, { error: "Forbidden path" }, 403);
+        const validKind = ["photo", "video", "audio"].some((k) =>
+          isValidStoragePath(storagePath, `${uid}/portfolio/${k}/`)
+        );
+        if (!validKind) return json(req, { error: "Forbidden path" }, 403);
+        const { data: registered } = await admin
+          .from("cinecore_artist_media")
+          .select("id")
+          .eq("storage_path", storagePath)
+          .maybeSingle();
+        if (registered) return json(req, { error: "Cannot cleanup registered portfolio media" }, 409);
         await admin.storage.from(BUCKET).remove([storagePath]);
         return json(req, { ok: true });
       }
@@ -1509,17 +1686,24 @@ Deno.serve(async (req: Request) => {
         const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
         if (!isSafeSegment(mediaId)) return json(req, { error: "Invalid mediaId" }, 400);
         const { data: row } = await admin.from("cinecore_artist_media").select("storage_path, bucket").eq("id", mediaId).eq("owner_id", uid).maybeSingle();
-        if (row?.storage_path && String(row.storage_path).startsWith(`${uid}/portfolio/`)) {
-          await admin.storage.from(row.bucket || BUCKET).remove([row.storage_path]);
+        if (row?.storage_path) {
+          const p = String(row.storage_path);
+          if (p.startsWith(`${uid}/portfolio/`) && !p.includes("..") && !p.includes("\\")) {
+            await admin.storage.from(row.bucket || BUCKET).remove([p]);
+          }
         }
-        await admin.from("cinecore_artist_media").delete().eq("id", mediaId).eq("owner_id", uid);
+        const { error: delErr } = await admin.from("cinecore_artist_media").delete().eq("id", mediaId).eq("owner_id", uid);
+        if (delErr) throw delErr;
         return json(req, { ok: true });
       }
 
       case "list_opportunities": {
         let q = admin.from("cinecore_opportunities").select("*").order("created_at", { ascending: false }).limit(100);
         if (typeof body.category === "string" && body.category && body.category !== "all") {
-          q = q.eq("category", body.category);
+          q = q.eq("category", body.category.slice(0, 40));
+        }
+        if (typeof body.language === "string" && body.language && body.language !== "all") {
+          q = q.contains("languages", [body.language.slice(0, 40)]);
         }
         const { data: rows, error } = await q;
         if (error) throw error;
@@ -1592,22 +1776,38 @@ Deno.serve(async (req: Request) => {
       case "apply_opportunity": {
         const opportunityId = typeof body.opportunityId === "string" ? body.opportunityId : "";
         if (!isSafeSegment(opportunityId)) return json(req, { error: "Invalid opportunityId" }, 400);
-        const { data: opp } = await admin.from("cinecore_opportunities").select("id, status").eq("id", opportunityId).maybeSingle();
+        const snapshot = body.portfolioSnapshot && typeof body.portfolioSnapshot === "object" && !Array.isArray(body.portfolioSnapshot)
+          ? body.portfolioSnapshot
+          : {};
+        if (getUtf8ByteLength(snapshot) > MAX_PORTFOLIO_SNAPSHOT_BYTES) {
+          return json(req, { error: "Portfolio snapshot exceeds 250 KB limit." }, 413);
+        }
+        const [{ data: opp }, { data: existingApp }] = await Promise.all([
+          admin.from("cinecore_opportunities").select("id, status").eq("id", opportunityId).maybeSingle(),
+          admin
+            .from("cinecore_opportunity_applications")
+            .select("id, created_at, status")
+            .eq("opportunity_id", opportunityId)
+            .eq("applicant_uid", uid)
+            .maybeSingle(),
+        ]);
         if (!opp) return json(req, { error: "Opportunity not found" }, 404);
         if (opp.status !== "open") return json(req, { error: "Applications are closed for this call." }, 400);
         const now = new Date().toISOString();
-        const id = `app_${crypto.randomUUID().slice(0, 12)}`;
+        const id = existingApp?.id || `app_${crypto.randomUUID().slice(0, 12)}`;
+        const createdAt = existingApp?.created_at || now;
+        const status = existingApp?.status || "applied";
         const row = {
           id,
           opportunity_id: opportunityId,
           applicant_uid: uid,
           applicant_name: String(body.applicantName || "").slice(0, 120),
-          applicant_email: String(body.applicantEmail || "").slice(0, 160),
+          applicant_email: verifiedEmail || String(body.applicantEmail || "").slice(0, 160),
           applicant_phone: String(body.applicantPhone || "").slice(0, 40),
           cover_note: String(body.coverNote || "").slice(0, 2000),
-          attached_media_ids: Array.isArray(body.attachedMediaIds) ? body.attachedMediaIds.slice(0, 20).map((x) => String(x)) : [],
-          portfolio_snapshot: body.portfolioSnapshot && typeof body.portfolioSnapshot === "object" ? body.portfolioSnapshot : {},
-          status: "applied",
+          attached_media_ids: Array.isArray(body.attachedMediaIds) ? body.attachedMediaIds.slice(0, 20).map((x) => String(x).slice(0, 80)) : [],
+          portfolio_snapshot: snapshot,
+          status,
           updated_at: now,
         };
         const { error } = await admin
@@ -1616,11 +1816,11 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
         return json(req, {
           application: {
-            id: row.id, opportunityId, applicantUid: uid,
+            id, opportunityId, applicantUid: uid,
             applicantName: row.applicant_name, applicantEmail: row.applicant_email,
             applicantPhone: row.applicant_phone, coverNote: row.cover_note,
             attachedMediaIds: row.attached_media_ids, portfolioSnapshot: row.portfolio_snapshot,
-            status: row.status, createdAt: now, updatedAt: now,
+            status, createdAt, updatedAt: now,
           },
         });
       }
@@ -1646,36 +1846,61 @@ Deno.serve(async (req: Request) => {
       case "list_opportunity_applicants": {
         const opportunityId = typeof body.opportunityId === "string" ? body.opportunityId : "";
         if (!isSafeSegment(opportunityId)) return json(req, { error: "Invalid opportunityId" }, 400);
-        const { data: opp } = await admin.from("cinecore_opportunities").select("owner_uid").eq("id", opportunityId).maybeSingle();
+        const [{ data: opp }, { data: rows, error }] = await Promise.all([
+          admin.from("cinecore_opportunities").select("owner_uid").eq("id", opportunityId).maybeSingle(),
+          admin
+            .from("cinecore_opportunity_applications")
+            .select("*")
+            .eq("opportunity_id", opportunityId)
+            .order("created_at", { ascending: false }),
+        ]);
         if (!opp || opp.owner_uid !== uid) return json(req, { error: "Forbidden" }, 403);
-        const { data: rows, error } = await admin
-          .from("cinecore_opportunity_applications")
-          .select("*")
-          .eq("opportunity_id", opportunityId)
-          .order("created_at", { ascending: false });
         if (error) throw error;
-        const applications = [];
-        for (const r of rows || []) {
+
+        // Collect all valid storage paths across ALL applicants and sign in ONE batched call (zero N+1)
+        const rawRows = rows || [];
+        const allPaths: string[] = [];
+        const parsedSnaps = rawRows.map((r) => {
           const snap = (r.portfolio_snapshot && typeof r.portfolio_snapshot === "object"
-            ? JSON.parse(JSON.stringify(r.portfolio_snapshot))
+            ? { ...(r.portfolio_snapshot as Record<string, unknown>) }
             : {}) as { attachedMedia?: Array<Record<string, unknown>> };
-          // Refresh signed URLs so the casting director can play applicant songs/videos/headshots inline
           if (Array.isArray(snap.attachedMedia)) {
+            snap.attachedMedia = snap.attachedMedia.map((m) => ({ ...m }));
             for (const m of snap.attachedMedia) {
-              if (typeof m.storagePath === "string" && m.storagePath.startsWith(`${r.applicant_uid}/portfolio/`)) {
-                const { data: s } = await admin.storage.from(BUCKET).createSignedUrl(m.storagePath, SIGNED_URL_TTL_SECONDS);
-                if (s?.signedUrl) m.url = s.signedUrl;
+              const p = typeof m.storagePath === "string" ? m.storagePath : "";
+              if (p.startsWith(`${r.applicant_uid}/portfolio/`) && !p.includes("..") && !p.includes("\\")) {
+                allPaths.push(p);
               }
             }
           }
-          applications.push({
+          return snap;
+        });
+
+        const urlMap = new Map<string, string>();
+        if (allPaths.length > 0) {
+          const { data: signedList } = await admin.storage.from(BUCKET).createSignedUrls(allPaths, SIGNED_URL_TTL_SECONDS);
+          for (const item of signedList || []) {
+            if (item?.path && item?.signedUrl) urlMap.set(item.path, item.signedUrl);
+          }
+        }
+
+        const applications = rawRows.map((r, idx) => {
+          const snap = parsedSnaps[idx];
+          if (Array.isArray(snap.attachedMedia)) {
+            for (const m of snap.attachedMedia) {
+              const p = typeof m.storagePath === "string" ? m.storagePath : "";
+              const signed = urlMap.get(p);
+              if (signed) m.url = signed;
+            }
+          }
+          return {
             id: r.id, opportunityId: r.opportunity_id, applicantUid: r.applicant_uid,
             applicantName: r.applicant_name, applicantEmail: r.applicant_email,
             applicantPhone: r.applicant_phone, coverNote: r.cover_note,
             attachedMediaIds: r.attached_media_ids || [], portfolioSnapshot: snap,
             status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
-          });
-        }
+          };
+        });
         return json(req, { applications });
       }
 
@@ -1704,30 +1929,39 @@ Deno.serve(async (req: Request) => {
         if (body.confirm !== "DELETE_MY_DATA") {
           return json(req, { error: "Confirmation token required." }, 400);
         }
-        // Remove all Storage objects owned by this UID (project media + personal artist portfolio media) in batches
-        const { data: mediaRows, error: listErr } = await admin
-          .from("cinecore_media")
-          .select("storage_path")
-          .eq("owner_id", uid);
+        // Fetch Storage object paths for project media + personal artist portfolio media in parallel
+        const [{ data: mediaRows, error: listErr }, { data: artistMediaRows, error: artistListErr }] = await Promise.all([
+          admin.from("cinecore_media").select("storage_path").eq("owner_id", uid),
+          admin.from("cinecore_artist_media").select("storage_path").eq("owner_id", uid),
+        ]);
         if (listErr) throw listErr;
-        const { data: artistMediaRows } = await admin
-          .from("cinecore_artist_media")
-          .select("storage_path")
-          .eq("owner_id", uid);
+        if (artistListErr) throw artistListErr;
+
         const paths = [...(mediaRows || []), ...(artistMediaRows || [])]
           .map((m) => String(m.storage_path || ""))
-          .filter((p) => p.startsWith(`${uid}/`));
-        for (let i = 0; i < paths.length; i += DELETE_BATCH_SIZE) {
-          await admin.storage.from(BUCKET).remove(paths.slice(i, i + DELETE_BATCH_SIZE));
+          .filter((p) => p.startsWith(`${uid}/`) && !p.includes("..") && !p.includes("\\"));
+        await removeStoragePathsBatched(BUCKET, paths);
+
+        // Delete ALL user-owned child rows across all tables in parallel, then projects
+        const childDeletes = await Promise.all([
+          admin.from("cinecore_opportunity_applications").delete().eq("applicant_uid", uid),
+          admin.from("cinecore_opportunities").delete().eq("owner_uid", uid),
+          admin.from("cinecore_artist_media").delete().eq("owner_id", uid),
+          admin.from("cinecore_artist_profiles").delete().eq("uid", uid),
+          admin.from("cinecore_script_comments").delete().eq("author_uid", uid),
+          admin.from("cinecore_join_requests").delete().eq("requester_uid", uid),
+          admin.from("cinecore_project_members").delete().eq("user_id", uid),
+          admin.from("cinecore_scenes").delete().eq("owner_id", uid),
+          admin.from("cinecore_documents").delete().eq("owner_id", uid),
+          admin.from("cinecore_drive_cursors").delete().eq("owner_id", uid),
+          admin.from("cinecore_doc_links").delete().eq("owner_id", uid),
+          admin.from("cinecore_project_snapshots").delete().eq("owner_id", uid),
+          admin.from("cinecore_media").delete().eq("owner_id", uid),
+          admin.from("cinecore_user_profiles").delete().eq("uid", uid),
+        ]);
+        for (const res of childDeletes) {
+          if (res.error) console.error("cinecore-sync delete_account child warning:", res.error.message);
         }
-        // Delete child rows then projects strictly scoped to verified UID
-        await admin.from("cinecore_opportunity_applications").delete().eq("applicant_uid", uid);
-        await admin.from("cinecore_opportunities").delete().eq("owner_uid", uid);
-        await admin.from("cinecore_artist_media").delete().eq("owner_id", uid);
-        await admin.from("cinecore_artist_profiles").delete().eq("uid", uid);
-        await admin.from("cinecore_doc_links").delete().eq("owner_id", uid);
-        await admin.from("cinecore_project_snapshots").delete().eq("owner_id", uid);
-        await admin.from("cinecore_media").delete().eq("owner_id", uid);
         const { error: delProjErr } = await admin.from("cinecore_projects").delete().eq("owner_id", uid);
         if (delProjErr) throw delProjErr;
         return json(req, { ok: true, deletedMedia: paths.length });

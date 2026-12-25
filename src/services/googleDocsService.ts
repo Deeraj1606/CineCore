@@ -149,7 +149,7 @@ async function findOrCreateFolder(name: string, parentId?: string): Promise<{ id
     return { id, url: buildGoogleDriveFolderUrl(id) };
   }
 
-  const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+  const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -181,7 +181,7 @@ export async function ensureProjectDriveFolder(
   const job = (async () => {
     const token = await ensureToken();
     if (existingFolderId) {
-      const checkRes = await fetch(
+      const checkRes = await driveFetch(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existingFolderId)}?fields=id,trashed`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -208,7 +208,7 @@ export async function ensureProjectDriveFolder(
 /** Explicitly moves a Drive file inside `folderId` if it ever ended up in Drive root or another folder */
 export async function ensureFileInFolder(fileId: string, folderId: string): Promise<void> {
   const token = await ensureToken();
-  const metaRes = await fetch(
+  const metaRes = await driveFetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=parents`,
     { headers: { Authorization: `Bearer ${token}` } }
   );
@@ -221,7 +221,7 @@ export async function ensureFileInFolder(fileId: string, folderId: string): Prom
   const qs = new URLSearchParams({ addParents: folderId });
   if (removeParents) qs.set('removeParents', removeParents);
 
-  await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${qs.toString()}`, {
+  await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${qs.toString()}`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -253,7 +253,7 @@ export async function createGoogleDocFromCineCore(params: {
     `--${boundary}--`,
   ].join('\r\n');
 
-  const res = await fetch(
+  const res = await driveFetch(
     'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,modifiedTime,parents',
     {
       method: 'POST',
@@ -289,7 +289,7 @@ export async function getGoogleDocMeta(docId: string): Promise<{
   parents?: string[];
 } | null> {
   const token = await ensureToken();
-  const res = await fetch(
+  const res = await driveFetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(docId)}?fields=id,name,modifiedTime,trashed,parents`,
     { headers: { Authorization: `Bearer ${token}` } }
   );
@@ -302,10 +302,10 @@ export async function getGoogleDocMeta(docId: string): Promise<{
 export async function pullGoogleDocHtml(docId: string): Promise<{ html: string; title?: string; modifiedTime?: string }> {
   const token = await ensureToken();
   const [metaRes, exportRes] = await Promise.all([
-    fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(docId)}?fields=id,name,modifiedTime`, {
+    driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(docId)}?fields=id,name,modifiedTime`, {
       headers: { Authorization: `Bearer ${token}` },
     }),
-    fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(docId)}/export?mimeType=text%2Fhtml`, {
+    driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(docId)}/export?mimeType=text%2Fhtml`, {
       headers: { Authorization: `Bearer ${token}` },
     }),
   ]);
@@ -332,7 +332,7 @@ export async function pushCineCoreDocToGoogle(params: {
 }): Promise<{ modifiedTime?: string }> {
   const token = await ensureToken();
   const htmlDoc = buildExportHtmlDoc(params.title || 'Untitled', params.htmlContent || '<p></p>', false);
-  const res = await fetch(
+  const res = await driveFetch(
     `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(params.docId)}?uploadType=media&fields=modifiedTime`,
     {
       method: 'PATCH',
@@ -348,7 +348,7 @@ export async function pushCineCoreDocToGoogle(params: {
 
   // Keep doc title synced cleanly
   if (params.title) {
-    await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(params.docId)}`, {
+    await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(params.docId)}`, {
       method: 'PATCH',
       headers: {
         Authorization: `Bearer ${token}`,

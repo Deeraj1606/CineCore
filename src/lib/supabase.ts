@@ -19,6 +19,24 @@ export const supabaseStorage: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 const SYNC_TIMEOUT_MS = 15_000;
+const DEDUPE_READ_ACTIONS = new Set([
+  'whoami',
+  'list_projects',
+  'list_media',
+  'list_doc_links',
+  'list_scene_deltas',
+  'get_drive_cursor',
+  'get_my_profile',
+  'list_project_members',
+  'list_join_requests',
+  'list_contacts',
+  'list_script_comments',
+  'get_artist_profile',
+  'list_opportunities',
+  'list_my_applications',
+  'list_opportunity_applicants',
+]);
+const inFlightReads = new Map<string, Promise<unknown>>();
 
 export interface CineCoreSyncOptions {
   forceRefreshToken?: boolean;
@@ -29,7 +47,8 @@ export interface CineCoreSyncOptions {
 
 /**
  * Calls the `cinecore-sync` Supabase Edge Function with the signed-in Firebase user's
- * ID token. Enforces a bounded AbortController timeout so stalled networks never hang UI.
+ * ID token. Enforces bounded AbortController timeouts and deduplicates identical
+ * concurrent read calls to eliminate duplicate cold-start spikes.
  */
 export async function callCineCoreSync<T = unknown>(
   action: string,
@@ -38,6 +57,17 @@ export async function callCineCoreSync<T = unknown>(
 ): Promise<T> {
   if (!isSupabaseConfigured || !CINECORE_SYNC_URL) {
     throw new Error('Cloud sync is not configured.');
+  }
+
+  const currentUid = auth?.currentUser?.uid || '';
+  const dedupeKey =
+    !opts?.forceRefreshToken && DEDUPE_READ_ACTIONS.has(action)
+      ? `${currentUid}:${action}:${JSON.stringify(payload)}`
+      : null;
+
+  if (dedupeKey) {
+    const existing = inFlightReads.get(dedupeKey);
+    if (existing) return existing as Promise<T>;
   }
 
   const timeoutMs = opts?.timeoutMs ?? SYNC_TIMEOUT_MS;
@@ -81,20 +111,32 @@ export async function callCineCoreSync<T = unknown>(
     }
   };
 
-  let { res, requestUid } = await execute(Boolean(opts?.forceRefreshToken));
+  const run = (async (): Promise<T> => {
+    let { res, requestUid } = await execute(Boolean(opts?.forceRefreshToken));
 
-  // Retry once with a force-refreshed Firebase ID token if a 401 occurs and the account is unchanged
-  if (res.status === 401 && !opts?.forceRefreshToken && auth?.currentUser?.uid === requestUid) {
-    const retried = await execute(true);
-    res = retried.res;
-    requestUid = retried.requestUid;
-  }
+    // Retry once with a force-refreshed Firebase ID token if a 401 occurs and the account is unchanged
+    if (res.status === 401 && !opts?.forceRefreshToken && auth?.currentUser?.uid === requestUid) {
+      const retried = await execute(true);
+      res = retried.res;
+      requestUid = retried.requestUid;
+    }
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error((data as { error?: string })?.error || `Supabase sync failed (HTTP ${res.status})`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data as { error?: string })?.error || `Supabase sync failed (HTTP ${res.status})`);
+    }
+    return data as T;
+  })();
+
+  if (dedupeKey) {
+    inFlightReads.set(dedupeKey, run);
+    try {
+      return await run;
+    } finally {
+      inFlightReads.delete(dedupeKey);
+    }
   }
-  return data as T;
+  return run;
 }
 
 export { supabaseUrl, supabasePublishableKey };
