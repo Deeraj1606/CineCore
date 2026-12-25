@@ -336,24 +336,21 @@ async function removeStoragePathsBatched(bucket: string, paths: string[]): Promi
 
 async function ensureFixedProjectInvite(
   projectId: string,
-  actorUid: string,
-  forceRotate = false
+  actorUid: string
 ): Promise<{ projectId: string; active: boolean; codeHint: string; rotatedAt: string; secretCode: string }> {
-  if (!forceRotate) {
-    const { data: existing } = await admin
-      .from("cinecore_project_invites")
-      .select("project_id, active, code_hint, rotated_at, fixed_code")
-      .eq("project_id", projectId)
-      .maybeSingle();
-    if (existing?.fixed_code) {
-      return {
-        projectId,
-        active: Boolean(existing.active),
-        codeHint: existing.code_hint,
-        rotatedAt: existing.rotated_at,
-        secretCode: existing.fixed_code,
-      };
-    }
+  const { data: existing } = await admin
+    .from("cinecore_project_invites")
+    .select("project_id, active, code_hint, rotated_at, fixed_code")
+    .eq("project_id", projectId)
+    .maybeSingle();
+  if (existing?.fixed_code) {
+    return {
+      projectId,
+      active: Boolean(existing.active),
+      codeHint: existing.code_hint,
+      rotatedAt: existing.rotated_at,
+      secretCode: existing.fixed_code,
+    };
   }
   const secretCode = generateSecretJoinCode();
   const codeHash = await sha256Hex(secretCode);
@@ -1182,15 +1179,14 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      case "ensure_invite_code":
-      case "rotate_invite_code": {
+      case "ensure_invite_code": {
         const projectId = typeof body.projectId === "string" ? body.projectId : "";
         if (!isSafeSegment(projectId)) return json(req, { error: "Invalid projectId" }, 400);
         const access = await getMemberAccess(uid, projectId);
         if (!access || (!access.isOwner && !access.perms.inviteCodeManage)) {
           return json(req, { error: "Only Director or authorized Producer can manage invite codes." }, 403);
         }
-        const invite = await ensureFixedProjectInvite(projectId, uid, action === "rotate_invite_code");
+        const invite = await ensureFixedProjectInvite(projectId, uid);
         return json(req, { invite });
       }
 
@@ -1206,11 +1202,19 @@ Deno.serve(async (req: Request) => {
           .from("cinecore_project_invites")
           .update({ active })
           .eq("project_id", projectId)
-          .select("code_hint,rotated_at,active")
+          .select("code_hint,rotated_at,active,fixed_code")
           .maybeSingle();
         if (error) throw error;
         if (!data) return json(req, { error: "Invite code not created yet." }, 404);
-        return json(req, { invite: { projectId, active: Boolean(data.active), codeHint: data.code_hint, rotatedAt: data.rotated_at } });
+        return json(req, {
+          invite: {
+            projectId,
+            active: Boolean(data.active),
+            codeHint: data.code_hint,
+            rotatedAt: data.rotated_at,
+            secretCode: data.fixed_code || undefined,
+          },
+        });
       }
 
       case "request_join_by_code": {

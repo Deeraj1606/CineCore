@@ -20,7 +20,6 @@ import {
   removeProjectMember,
   removeScriptComment,
   reviewJoinRequest,
-  rotateProjectInviteCode,
   saveStudioOnboarding,
   submitJoinRequestByCode,
   toggleProjectInviteCode,
@@ -107,7 +106,6 @@ interface AccessState {
 
   // Director / Producer Access Control actions
   loadAccessPanelData: (projectId: string) => Promise<void>;
-  generateOrRotateCode: (projectId: string) => Promise<ProjectInviteInfo | null>;
   setInviteActive: (projectId: string, active: boolean) => Promise<void>;
   requestJoin: (params: { secretCode: string; requestedRole: StudioRole; specialty: string; message: string }) => Promise<void>;
   reviewRequest: (projectId: string, requestId: string, decision: 'approved' | 'rejected', role?: StudioRole, specialty?: string, permissions?: Partial<RolePermissions>) => Promise<void>;
@@ -339,13 +337,6 @@ export const useAccessStore = create<AccessState>((set, get) => ({
         error: err instanceof Error ? err.message : 'Access panel sync requires the updated backend.',
       });
     }
-  },
-
-  generateOrRotateCode: async (projectId) => {
-    const uid = get().profile?.uid;
-    const invite = await rotateProjectInviteCode(projectId, uid);
-    set({ inviteInfo: invite });
-    return invite;
   },
 
   setInviteActive: async (projectId, active) => {

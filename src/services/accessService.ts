@@ -55,18 +55,6 @@ export async function ensureProjectInviteCode(
   return res.invite;
 }
 
-export async function rotateProjectInviteCode(
-  projectId: string,
-  expectedUid?: string
-): Promise<ProjectInviteInfo> {
-  const res = await callCineCoreSync<{ invite: ProjectInviteInfo }>(
-    'rotate_invite_code',
-    { projectId },
-    { expectedUid }
-  );
-  return res.invite;
-}
-
 export async function toggleProjectInviteCode(
   projectId: string,
   active: boolean,

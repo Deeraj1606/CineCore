@@ -46,7 +46,6 @@ export function AccessControlView() {
     members,
     joinRequests,
     loadAccessPanelData,
-    generateOrRotateCode,
     setInviteActive,
     reviewRequest,
     updateMember,
@@ -55,8 +54,6 @@ export function AccessControlView() {
   } = useAccessStore();
 
   const [roleChoices, setRoleChoices] = useState<Record<string, StudioRole>>({});
-  const [revealedCode, setRevealedCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const isDirector = (profile?.role || 'director') === 'director';
   const curStage = project.meta.lifecycleStage || 'development';
@@ -106,27 +103,6 @@ export function AccessControlView() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  const res = await generateOrRotateCode(project.id);
-                  if (res?.secretCode) {
-                    setRevealedCode(res.secretCode);
-                    navigator.clipboard?.writeText(res.secretCode);
-                    showToast('Generated & copied new fixed code (old code revoked)', 'success');
-                  }
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              title="Replace fixed code only if compromised"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> Rotate Code
-            </Button>
             {inviteInfo && (
               <Button
                 size="sm"
@@ -141,16 +117,15 @@ export function AccessControlView() {
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="font-mono-ui text-lg font-bold tracking-[0.2em] text-[var(--ink-primary)]">
-            {revealedCode || inviteInfo?.secretCode || inviteInfo?.codeHint || 'Auto-generating fixed code…'}
+            {inviteInfo?.secretCode || inviteInfo?.codeHint || 'Loading fixed code…'}
           </div>
-          {(revealedCode || inviteInfo?.secretCode) && (
+          {inviteInfo?.secretCode && (
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="primary"
                 onClick={() => {
-                  const code = revealedCode || inviteInfo?.secretCode || '';
-                  navigator.clipboard?.writeText(code);
+                  navigator.clipboard?.writeText(inviteInfo.secretCode || '');
                   showToast('Copied fixed code', 'success');
                 }}
               >
@@ -160,8 +135,7 @@ export function AccessControlView() {
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  const code = revealedCode || inviteInfo?.secretCode || '';
-                  const url = `${window.location.origin}/#/join?code=${encodeURIComponent(code)}`;
+                  const url = `${window.location.origin}/#/join?code=${encodeURIComponent(inviteInfo.secretCode || '')}`;
                   navigator.clipboard?.writeText(url);
                   showToast('Copied direct invite link!', 'success');
                 }}
