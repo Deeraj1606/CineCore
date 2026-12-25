@@ -104,6 +104,19 @@ export function ProjectsHubView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [openCardMenu]);
 
+  useEffect(() => {
+    const onOpenJoin = (e: Event) => {
+      const detailCode = (e as CustomEvent<{ code?: string }>).detail?.code;
+      const code = consumePendingInviteCode() || detailCode || captureInviteCodeFromHash();
+      if (code) {
+        setJoinCode(code);
+        setJoinOpen(true);
+      }
+    };
+    window.addEventListener('cinecore:open-join-modal', onOpenJoin);
+    return () => window.removeEventListener('cinecore:open-join-modal', onOpenJoin);
+  }, []);
+
   // Create Project Wizard State
   const [newFormat, setNewFormat] = useState<ProjectFormat>('Short Film');
   const [newTitle, setNewTitle] = useState('');

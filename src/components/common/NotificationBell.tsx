@@ -126,7 +126,7 @@ export function NotificationBell({
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
-            className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-11 sm:w-[370px] max-w-[calc(100vw-24px)] rounded-2xl border border-[var(--border-strong)] z-50 overflow-hidden animate-enter flex flex-col max-h-[75dvh]"
+            className="fixed md:absolute left-3 right-3 sm:left-auto sm:right-3 md:right-0 top-14 md:top-11 sm:w-[370px] max-w-[calc(100vw-24px)] rounded-2xl border border-[var(--border-strong)] z-50 overflow-hidden animate-enter flex flex-col max-h-[75dvh]"
             style={{
               background: 'var(--bg-surface-solid)',
               boxShadow: '0 24px 64px -14px rgba(0,0,0,0.55)',

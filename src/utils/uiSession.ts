@@ -75,7 +75,12 @@ export function parseRouteHash(): { page?: NavPage; hub?: WorkspaceHubId } {
   if (typeof window === 'undefined') return {};
   const raw = window.location.hash.replace(/^#\/?/, '').trim();
   if (!raw) return {};
-  const [pagePart, subPart] = raw.split('/');
+  const [pathOnly] = raw.split('?');
+  const [pagePart, subPart] = pathOnly.split('/');
+  if (pagePart === 'join') {
+    captureInviteCodeFromHash();
+    return { page: 'projects' };
+  }
   if (!isValidPage(pagePart)) return {};
   if (pagePart === 'workspace_hub' && isValidHub(subPart)) {
     return { page: pagePart, hub: subPart };

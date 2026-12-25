@@ -166,6 +166,12 @@ function AppContent() {
   // Sync browser hash changes (Back/Forward or direct #/page navigation)
   useEffect(() => {
     const onHashChange = () => {
+      const inviteCode = captureInviteCodeFromHash();
+      if (inviteCode) {
+        setActivePage('projects');
+        window.dispatchEvent(new CustomEvent('cinecore:open-join-modal', { detail: { code: inviteCode } }));
+        return;
+      }
       const parsed = parseRouteHash();
       if (!parsed.page) return;
       if (parsed.page === 'workspace_hub' && isValidHub(parsed.hub)) {
