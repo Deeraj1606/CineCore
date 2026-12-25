@@ -1,7 +1,7 @@
 /**
  * One-time helper to attach the Supabase-required custom claim
  *   { role: 'authenticated' }
- * to ALL existing Firebase Auth users in project `padam-cinema-studio`.
+ * to ALL existing Firebase Auth users in your Firebase project.
  *
  * New users get this claim automatically once `functions/index.js` is deployed.
  *
@@ -17,9 +17,14 @@ const require = createRequire(import.meta.url);
 const { initializeApp, applicationDefault } = require('../functions/node_modules/firebase-admin/app');
 const { getAuth } = require('../functions/node_modules/firebase-admin/auth');
 
+const projectId = process.env.FIREBASE_PROJECT_ID;
+if (!projectId) {
+  throw new Error('Set FIREBASE_PROJECT_ID environment variable before running this script.');
+}
+
 initializeApp({
   credential: applicationDefault(),
-  projectId: 'padam-cinema-studio',
+  projectId,
 });
 
 async function run() {

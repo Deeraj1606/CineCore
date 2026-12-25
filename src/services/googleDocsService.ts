@@ -102,7 +102,7 @@ function handleGoogleApiError(status: number, rawText: string): Error {
   }
   if (status === 403 && /accessNotConfigured|has not been used|API has not been used/i.test(rawText)) {
     return new Error(
-      'Google Drive API is not enabled on project padam-cinema-studio. Enable it in Google Cloud Console → APIs & Services → Google Drive API.'
+      'Google Drive API is not enabled on your Firebase/GCP project. Enable it in Google Cloud Console → APIs & Services → Google Drive API.'
     );
   }
   try {

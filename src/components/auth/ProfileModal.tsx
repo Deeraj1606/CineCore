@@ -87,7 +87,7 @@ function ProfileModalForm({
           <div className="flex-1 min-w-[200px]">
             <strong className="text-[var(--ink-primary)]">Optional Firestore Profile:</strong>{' '}
             {firestoreUnavailable
-              ? 'Cloud Firestore API is currently disabled on padam-cinema-studio.'
+              ? `Cloud Firestore API is currently disabled on ${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'your Firebase project'}.`
               : profileError || 'Extended profile fields sync once Cloud Firestore is enabled.'}{' '}
             Your authentication, Supabase storage, and Google Docs work independently.
           </div>

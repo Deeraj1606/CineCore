@@ -6,4 +6,4 @@ CineCore welcomes filmmakers, writers, designers, and engineers of every backgro
 - **Be collaborative:** Welcome newcomers, share filmmaking and engineering knowledge openly, and keep discussions focused on improving CineCore.
 - **Zero tolerance for harassment:** Abusive, discriminatory, or malicious behavior is not acceptable and may result in removal from the project community.
 
-To report conduct concerns, contact **deeraj.1606@gmail.com**.
+To report conduct concerns, open a private report through GitHub or contact the repository maintainers at the email configured in your deployment.

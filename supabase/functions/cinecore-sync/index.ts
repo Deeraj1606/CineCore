@@ -3,7 +3,10 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 
 // Immutable GCP/Firebase project ID must stay set via FIREBASE_PROJECT_ID secret (falls back to existing project).
-const FIREBASE_PROJECT_ID = Deno.env.get("FIREBASE_PROJECT_ID") || "padam-cinema-studio";
+const FIREBASE_PROJECT_ID = Deno.env.get("FIREBASE_PROJECT_ID") || "";
+if (!FIREBASE_PROJECT_ID) {
+  throw new Error("Missing FIREBASE_PROJECT_ID Edge Function secret.");
+}
 const FIREBASE_ISSUER = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")

@@ -7,7 +7,7 @@
       "emailPassword": true,
       "googleSignIn": {
         "oAuthBrandDisplayName": "CineCore Cinema Studio",
-        "supportEmail": "deeraj.1606@gmail.com",
+        "supportEmail": "support@example.com",
         "authorizedRedirectUris": [
           "https://cinecoreapp.netlify.app",
           "http://localhost:5273"

@@ -3,7 +3,7 @@
 ## Reporting a Vulnerability
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
-Instead, email **deeraj.1606@gmail.com** with:
+Instead, use **GitHub Private Vulnerability Reporting** (Security tab → Advisories) on this repository with:
 
 - A description of the issue and steps to reproduce
 - Any affected endpoint, component, or rule file
