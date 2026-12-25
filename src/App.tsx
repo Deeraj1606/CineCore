@@ -2,6 +2,7 @@ import { ComponentType, Suspense, lazy, useEffect, useState } from 'react';
 import { AuthGate } from './components/auth/AuthGate';
 import { ProfileModal } from './components/auth/ProfileModal';
 import { CinemaLoader } from './components/common/CinemaLoader';
+import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { AppShell } from './components/layout/AppShell';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { useAuthStore } from './store/useAuthStore';
@@ -282,6 +283,7 @@ export default function App() {
         active={bootLoading}
         label={waitingForSession ? 'Opening studio…' : 'Restoring your spot…'}
       />
+      <NetworkStatusBanner />
     </>
   );
 }
