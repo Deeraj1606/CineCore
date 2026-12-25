@@ -1,6 +1,6 @@
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, GoogleAuthProvider, getAuth } from 'firebase/auth';
-import { Firestore, getFirestore } from 'firebase/firestore';
+import type { Firestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
@@ -17,13 +17,12 @@ export const isFirebaseConfigured = Boolean(
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
-let db: Firestore | null = null;
+let dbPromise: Promise<Firestore | null> | null = null;
 let googleProvider: GoogleAuthProvider | null = null;
 
 if (isFirebaseConfigured) {
   app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
   googleProvider = new GoogleAuthProvider();
   // Request Drive `drive.file` scope right at sign-in so CineCore can store and sync
   // its own documents & folders inside Google Drive/Docs (never unrelated private files).
@@ -31,4 +30,15 @@ if (isFirebaseConfigured) {
   googleProvider.setCustomParameters({ prompt: 'select_account' });
 }
 
-export { app, auth, db, googleProvider, firebaseConfig };
+/** Lazy-load Cloud Firestore so the ~495 KB Firestore SDK never delays initial page load. */
+export function getLazyFirestore(): Promise<Firestore | null> {
+  if (!app) return Promise.resolve(null);
+  if (!dbPromise) {
+    dbPromise = import('firebase/firestore')
+      .then((mod) => mod.getFirestore(app!))
+      .catch(() => null);
+  }
+  return dbPromise;
+}
+
+export { app, auth, googleProvider, firebaseConfig };

@@ -75,6 +75,13 @@ import {
   saveUiState,
   syncRouteHash,
 } from '../utils/uiSession';
+import {
+  clearOutbox,
+  enqueueProjectSync,
+  getDueOutboxProjectIds,
+  getNextBackoffDelay,
+  removeFromOutbox,
+} from '../utils/syncQueue';
 
 const MAX_HISTORY = 40;
 
@@ -571,6 +578,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
           clearTimeout(cloudRetryTimer);
           cloudRetryTimer = null;
         }
+        removeFromOutbox(uid, proj.id);
         set({ cloudSyncStatus: 'synced' });
         if (!opts?.silent) get().showToast(`Saved "${proj.meta.title}"`, 'success');
         return true;
@@ -578,18 +586,22 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
         if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid || get().activeOwnerUid !== uid) {
           return false;
         }
+        enqueueProjectSync(uid, targetProjectId);
         set({ cloudSyncStatus: 'error' });
         if (opts?.silent && !cloudRetryTimer) {
-          // Single bounded retry for transient network errors
+          // Durable exponential-backoff retry queued across reloads
+          const delayMs = getNextBackoffDelay(uid) ?? 5000;
           cloudRetryTimer = setTimeout(() => {
             cloudRetryTimer = null;
             if (myEpoch === syncEpoch && useAuthStore.getState().user?.uid === uid && get().activeOwnerUid === uid) {
-              get().syncActiveProjectToCloud({ silent: true, projectId: targetProjectId, expectedUid: uid });
+              const due = getDueOutboxProjectIds(uid);
+              const nextId = due[0] || targetProjectId;
+              get().syncActiveProjectToCloud({ silent: true, projectId: nextId, expectedUid: uid });
             }
-          }, 6000);
+          }, delayMs);
         }
         if (!opts?.silent) {
-          get().showToast(err?.message || 'Could not save to cloud — we will retry automatically.', 'warn');
+          get().showToast(err?.message || 'Could not save to cloud — queued to retry automatically.', 'warn');
         }
         return false;
       }
@@ -682,9 +694,34 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
 
         if (remote.length > 0) {
           const cur = get();
+          // Optimistic concurrency guard: keep newer local edits over stale remote copies
+          const localById = new Map(cur.activeOwnerUid === uid ? cur.projects.map((p) => [p.id, p]) : []);
+          const projectsToPushBack: CineCoreProject[] = [];
+          const mergedRemote = remote.map((rem) => {
+            const loc = localById.get(rem.id);
+            if (!loc) return rem;
+            const locMs = Date.parse(loc.updatedAt || '') || 0;
+            const remMs = Date.parse(rem.updatedAt || '') || 0;
+            if (locMs > remMs) {
+              projectsToPushBack.push(loc);
+              return loc;
+            }
+            return rem;
+          });
+          // Preserve any offline-created local projects not yet on server
+          const remoteIds = new Set(remote.map((r) => r.id));
+          if (cur.activeOwnerUid === uid) {
+            cur.projects.forEach((loc) => {
+              if (!remoteIds.has(loc.id) && getDueOutboxProjectIds(uid, true).includes(loc.id)) {
+                mergedRemote.unshift(loc);
+                projectsToPushBack.push(loc);
+              }
+            });
+          }
+
           const savedUi = loadUiState(uid);
           const wantedProjId = cur.activeOwnerUid === uid ? cur.activeProjectId : savedUi?.activeProjectId;
-          const active = remote.find((p) => p.id === wantedProjId) || remote[0];
+          const active = mergedRemote.find((p) => p.id === wantedProjId) || mergedRemote[0];
 
           const wantedSceneId = cur.selectedSceneId || savedUi?.selectedSceneId;
           const nextSceneId =
@@ -706,7 +743,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
 
           // Skip redundant full-project replacement during background refresh if local cache is already identical
           const localSig = cur.projects.map((p) => `${p.id}:${p.updatedAt}`).sort().join('|');
-          const remoteSig = remote.map((p) => `${p.id}:${p.updatedAt}`).sort().join('|');
+          const remoteSig = mergedRemote.map((p) => `${p.id}:${p.updatedAt}`).sort().join('|');
           const isUnchanged =
             opts?.background &&
             cur.activeOwnerUid === uid &&
@@ -716,33 +753,41 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
             cur.selectedCharacterId === nextCharId &&
             cur.selectedDocId === nextDocId;
 
-          if (isUnchanged) {
-            set({ cloudSyncStatus: 'synced' });
-            return;
+          if (!isUnchanged) {
+            set({
+              activeOwnerUid: uid,
+              projects: mergedRemote,
+              activeProjectId: active.id,
+              selectedSceneId: nextSceneId,
+              selectedCharacterId: nextCharId,
+              selectedDocId: nextDocId,
+              cloudSyncStatus: projectsToPushBack.length > 0 ? 'syncing' : 'synced',
+            });
+            await saveWorkspace(
+              {
+                projects: mergedRemote,
+                activeProjectId: active.id,
+                theme: get().theme,
+                palette: get().palette,
+                savedAt: new Date().toISOString(),
+              },
+              uid
+            );
+          } else {
+            set({ cloudSyncStatus: projectsToPushBack.length > 0 ? 'syncing' : 'synced' });
           }
 
-          set({
-            activeOwnerUid: uid,
-            projects: remote,
-            activeProjectId: active.id,
-            selectedSceneId: nextSceneId,
-            selectedCharacterId: nextCharId,
-            selectedDocId: nextDocId,
-            cloudSyncStatus: 'synced',
-          });
-          await saveWorkspace(
-            {
-              projects: remote,
-              activeProjectId: active.id,
-              theme: get().theme,
-              palette: get().palette,
-              savedAt: new Date().toISOString(),
-            },
-            uid
-          );
+          // Re-push any newer local edits saved offline
+          for (const localNewer of projectsToPushBack) {
+            if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
+            void upsertCloudProject(uid, localNewer)
+              .then(() => removeFromOutbox(uid, localNewer.id))
+              .catch(() => enqueueProjectSync(uid, localNewer.id));
+          }
+
           if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
           if (!opts?.background) {
-            get().showToast(`Loaded ${remote.length} project(s)`, 'success');
+            get().showToast(`Loaded ${mergedRemote.length} project(s)`, 'success');
           }
         } else {
           // Only seed/push projects that already belong to THIS user's isolated session
@@ -927,6 +972,8 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
         clearLastUiHint();
         clearScrollCache();
         syncRouteHash('projects', 'write');
+        const prevUid = get().activeOwnerUid;
+        if (prevUid) clearOutbox(prevUid);
       }
       const blank = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
       const hashRoute = parseRouteHash();

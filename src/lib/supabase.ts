@@ -18,17 +18,18 @@ export const supabaseStorage: SupabaseClient | null = isSupabaseConfigured
     })
   : null;
 
+const SYNC_TIMEOUT_MS = 15_000;
+
 export interface CineCoreSyncOptions {
   forceRefreshToken?: boolean;
   /** Assert that the currently signed-in Firebase UID matches before/during the request */
   expectedUid?: string;
+  timeoutMs?: number;
 }
 
 /**
  * Calls the `cinecore-sync` Supabase Edge Function with the signed-in Firebase user's
- * ID token. The Edge Function verifies the RS256 Google/Firebase JWT directly via
- * JWKS (100% Free Tier — no Firebase Blaze / Blocking Functions required) and
- * scopes every Postgres & Storage operation strictly to the verified `sub` UID.
+ * ID token. Enforces a bounded AbortController timeout so stalled networks never hang UI.
  */
 export async function callCineCoreSync<T = unknown>(
   action: string,
@@ -36,13 +37,15 @@ export async function callCineCoreSync<T = unknown>(
   opts?: CineCoreSyncOptions
 ): Promise<T> {
   if (!isSupabaseConfigured || !CINECORE_SYNC_URL) {
-    throw new Error('Supabase is not configured. Check VITE_SUPABASE_URL & VITE_SUPABASE_PUBLISHABLE_KEY.');
+    throw new Error('Cloud sync is not configured.');
   }
+
+  const timeoutMs = opts?.timeoutMs ?? SYNC_TIMEOUT_MS;
 
   const execute = async (forceRefresh: boolean): Promise<{ res: Response; requestUid: string }> => {
     const user = auth?.currentUser;
     if (!user) {
-      throw new Error('Sign in with Firebase first to sync with Supabase.');
+      throw new Error('Sign in to sync your projects.');
     }
     const requestUid = user.uid;
     if (opts?.expectedUid && requestUid !== opts.expectedUid) {
@@ -50,21 +53,32 @@ export async function callCineCoreSync<T = unknown>(
     }
 
     const idToken = await user.getIdToken(forceRefresh);
-    // Re-verify active user after async token retrieval in case of rapid account switch / sign-out
     if (auth?.currentUser?.uid !== requestUid) {
       throw new Error('Active account changed — cancelled stale sync request.');
     }
 
-    const res = await fetch(CINECORE_SYNC_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: supabasePublishableKey,
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ action, ...payload }),
-    });
-    return { res, requestUid };
+    const ctrl = new AbortController();
+    const timer = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(CINECORE_SYNC_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabasePublishableKey,
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ action, ...payload }),
+        signal: ctrl.signal,
+      });
+      return { res, requestUid };
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Connection timed out — edits remain saved on this device.');
+      }
+      throw err;
+    } finally {
+      globalThis.clearTimeout(timer);
+    }
   };
 
   let { res, requestUid } = await execute(Boolean(opts?.forceRefreshToken));

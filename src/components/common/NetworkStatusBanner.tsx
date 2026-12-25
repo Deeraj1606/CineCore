@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Wifi, WifiOff } from 'lucide-react';
 import { useCineCoreStore } from '../../store/useCineCoreStore';
+import { getDueOutboxProjectIds } from '../../utils/syncQueue';
 
 export function NetworkStatusBanner() {
   const [online, setOnline] = useState(() =>
@@ -22,7 +23,14 @@ export function NetworkStatusBanner() {
       setJustRestored(true);
       const { activeOwnerUid, syncActiveProjectToCloud } = useCineCoreStore.getState();
       if (activeOwnerUid) {
-        void syncActiveProjectToCloud({ silent: true, expectedUid: activeOwnerUid });
+        const queued = getDueOutboxProjectIds(activeOwnerUid, true);
+        if (queued.length > 0) {
+          queued.forEach((projectId) => {
+            void syncActiveProjectToCloud({ silent: true, projectId, expectedUid: activeOwnerUid });
+          });
+        } else {
+          void syncActiveProjectToCloud({ silent: true, expectedUid: activeOwnerUid });
+        }
       }
       restoreTimer = globalThis.setTimeout(() => setJustRestored(false), 2600);
     };

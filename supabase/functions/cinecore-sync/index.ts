@@ -759,6 +759,31 @@ Deno.serve(async (req: Request) => {
         return json(req, { ok: true });
       }
 
+      case "delete_account": {
+        if (body.confirm !== "DELETE_MY_DATA") {
+          return json(req, { error: "Confirmation token required." }, 400);
+        }
+        // Remove all Storage objects owned by this UID in batches
+        const { data: mediaRows, error: listErr } = await admin
+          .from("cinecore_media")
+          .select("storage_path")
+          .eq("owner_id", uid);
+        if (listErr) throw listErr;
+        const paths = (mediaRows || [])
+          .map((m) => String(m.storage_path || ""))
+          .filter((p) => p.startsWith(`${uid}/`));
+        for (let i = 0; i < paths.length; i += DELETE_BATCH_SIZE) {
+          await admin.storage.from(BUCKET).remove(paths.slice(i, i + DELETE_BATCH_SIZE));
+        }
+        // Delete child rows then projects strictly scoped to verified UID
+        await admin.from("cinecore_doc_links").delete().eq("owner_id", uid);
+        await admin.from("cinecore_project_snapshots").delete().eq("owner_id", uid);
+        await admin.from("cinecore_media").delete().eq("owner_id", uid);
+        const { error: delProjErr } = await admin.from("cinecore_projects").delete().eq("owner_id", uid);
+        if (delProjErr) throw delProjErr;
+        return json(req, { ok: true, deletedMedia: paths.length });
+      }
+
       default:
         return json(req, { error: `Unknown action: ${action}` }, 400);
     }

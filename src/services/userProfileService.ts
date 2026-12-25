@@ -1,13 +1,6 @@
 import { User } from 'firebase/auth';
-import {
-  Timestamp,
-  doc,
-  getDoc,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import type { Timestamp } from 'firebase/firestore';
+import { getLazyFirestore } from '../lib/firebase';
 
 export const FILMMAKER_ROLES = [
   'Writer',
@@ -63,8 +56,10 @@ export async function ensureUserProfile(user: User): Promise<CineCoreUserProfile
     onboardingCompleted: false,
   };
 
+  const db = await getLazyFirestore();
   if (!db) return fallback;
 
+  const { doc, getDoc, serverTimestamp, setDoc, updateDoc } = await import('firebase/firestore');
   const ref = doc(db, 'users', user.uid);
   const snap = await getDoc(ref);
 
@@ -112,7 +107,9 @@ export async function saveUserProfilePatch(
     >
   >
 ): Promise<void> {
-  if (!db) throw new Error('Firestore is not configured.');
+  const db = await getLazyFirestore();
+  if (!db) throw new Error('Profile service is unavailable.');
+  const { doc, serverTimestamp, updateDoc } = await import('firebase/firestore');
   const ref = doc(db, 'users', uid);
   await updateDoc(ref, {
     ...patch,
