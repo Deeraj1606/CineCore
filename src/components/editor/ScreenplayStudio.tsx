@@ -687,7 +687,7 @@ export function ScreenplayStudio() {
 
       {/* Main Middle Area: Paper/Board + Right Inspector */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+        <div data-scroll-key={`screenplay:${activeScene?.id || 'empty'}`} className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
           {project.scenes.length === 0 ? (
             <EmptyState
               icon={<Film className="w-6 h-6" />}

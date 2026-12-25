@@ -66,6 +66,15 @@ import {
   saveThemePreferences,
   saveWorkspace,
 } from '../utils/storage';
+import {
+  clearLastUiHint,
+  clearScrollCache,
+  loadLastUiHint,
+  loadUiState,
+  parseRouteHash,
+  saveUiState,
+  syncRouteHash,
+} from '../utils/uiSession';
 
 const MAX_HISTORY = 40;
 
@@ -93,7 +102,7 @@ interface CineCoreState {
   driveSyncStatus: 'idle' | 'syncing' | 'synced' | 'error';
   syncActiveProjectToCloud: (opts?: { silent?: boolean; projectId?: string; expectedUid?: string }) => Promise<boolean>;
   syncAllDocsToGoogleDrive: () => Promise<void>;
-  pullProjectsFromCloud: () => Promise<void>;
+  pullProjectsFromCloud: (opts?: { background?: boolean }) => Promise<void>;
   hydrateForUser: (uid: string) => Promise<void>;
   resetForSignOut: () => void;
   historyPast: CineCoreProject[];
@@ -368,6 +377,11 @@ export function createDefaultStoryFlow(): StoryFlowStage[] {
 }
 
 const initialProject = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
+const bootHash = parseRouteHash();
+const bootHint = loadLastUiHint();
+const bootPrefs = loadThemePreferences();
+const initialPage: NavPage = bootHash.page || bootHint?.activePage || 'projects';
+const initialHub: WorkspaceHubId = bootHash.hub || bootHint?.activeHubWorkspace || 'write';
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let cloudTimer: ReturnType<typeof setTimeout> | null = null;
 let cloudRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -484,19 +498,19 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
   return {
     hydrated: false,
     activeOwnerUid: null,
-    theme: 'darkroom',
-    palette: 'sunset',
-    activePage: 'projects',
-    activeHubWorkspace: 'write',
+    theme: bootPrefs?.theme || 'darkroom',
+    palette: bootPrefs?.palette || 'sunset',
+    activePage: initialPage,
+    activeHubWorkspace: initialHub,
     openWorkspaceHub: (ws) => set({ activeHubWorkspace: ws, activePage: 'workspace_hub' }),
     projects: [initialProject],
     activeProjectId: initialProject.id,
     selectedSceneId: initialProject.scenes[0]?.id || null,
     selectedCharacterId: initialProject.characters[0]?.id || null,
     selectedDocId: initialProject.documents[0]?.id || null,
-    inspectorOpen: true,
-    filmstripOpen: true,
-    focusMode: false,
+    inspectorOpen: bootHint?.inspectorOpen ?? true,
+    filmstripOpen: bootHint?.filmstripOpen ?? true,
+    focusMode: bootHint?.focusMode ?? false,
     commandPaletteOpen: false,
     dictationOpen: false,
     activeBlockId: null,
@@ -655,7 +669,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
       }
     },
 
-    pullProjectsFromCloud: async () => {
+    pullProjectsFromCloud: async (opts) => {
       const user = useAuthStore.getState().user;
       if (!user || !isSupabaseConfigured) return;
       const uid = user.uid;
@@ -667,16 +681,53 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
         if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
 
         if (remote.length > 0) {
-          const active = remote[0];
+          const cur = get();
+          const savedUi = loadUiState(uid);
+          const wantedProjId = cur.activeOwnerUid === uid ? cur.activeProjectId : savedUi?.activeProjectId;
+          const active = remote.find((p) => p.id === wantedProjId) || remote[0];
+
+          const wantedSceneId = cur.selectedSceneId || savedUi?.selectedSceneId;
+          const nextSceneId =
+            wantedSceneId && active.scenes.some((s) => s.id === wantedSceneId)
+              ? wantedSceneId
+              : active.scenes[0]?.id || null;
+
+          const wantedCharId = cur.selectedCharacterId || savedUi?.selectedCharacterId;
+          const nextCharId =
+            wantedCharId && active.characters.some((c) => c.id === wantedCharId)
+              ? wantedCharId
+              : active.characters[0]?.id || null;
+
+          const wantedDocId = cur.selectedDocId || savedUi?.selectedDocId;
+          const nextDocId =
+            wantedDocId && active.documents.some((d) => d.id === wantedDocId)
+              ? wantedDocId
+              : active.documents[0]?.id || null;
+
+          // Skip redundant full-project replacement during background refresh if local cache is already identical
+          const localSig = cur.projects.map((p) => `${p.id}:${p.updatedAt}`).sort().join('|');
+          const remoteSig = remote.map((p) => `${p.id}:${p.updatedAt}`).sort().join('|');
+          const isUnchanged =
+            opts?.background &&
+            cur.activeOwnerUid === uid &&
+            localSig === remoteSig &&
+            cur.activeProjectId === active.id &&
+            cur.selectedSceneId === nextSceneId &&
+            cur.selectedCharacterId === nextCharId &&
+            cur.selectedDocId === nextDocId;
+
+          if (isUnchanged) {
+            set({ cloudSyncStatus: 'synced' });
+            return;
+          }
+
           set({
             activeOwnerUid: uid,
             projects: remote,
             activeProjectId: active.id,
-            selectedSceneId: active.scenes[0]?.id || null,
-            selectedCharacterId: active.characters[0]?.id || null,
-            selectedDocId: active.documents[0]?.id || null,
-            historyPast: [],
-            historyFuture: [],
+            selectedSceneId: nextSceneId,
+            selectedCharacterId: nextCharId,
+            selectedDocId: nextDocId,
             cloudSyncStatus: 'synced',
           });
           await saveWorkspace(
@@ -690,7 +741,9 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
             uid
           );
           if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
-          get().showToast(`Loaded ${remote.length} project(s)`, 'success');
+          if (!opts?.background) {
+            get().showToast(`Loaded ${remote.length} project(s)`, 'success');
+          }
         } else {
           // Only seed/push projects that already belong to THIS user's isolated session
           let curProjects = get().activeOwnerUid === uid ? get().projects : [];
@@ -700,14 +753,28 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
             // Migrate legacy hardcoded demo ID so multiple users never collide on Postgres PK
             curProjects = migrateDemoProjectIds(curProjects);
           }
-          const active = curProjects[0];
+          const cur = get();
+          const active = curProjects.find((p) => p.id === cur.activeProjectId) || curProjects[0];
+          const nextSceneId =
+            cur.selectedSceneId && active.scenes.some((s) => s.id === cur.selectedSceneId)
+              ? cur.selectedSceneId
+              : active.scenes[0]?.id || null;
+          const nextCharId =
+            cur.selectedCharacterId && active.characters.some((c) => c.id === cur.selectedCharacterId)
+              ? cur.selectedCharacterId
+              : active.characters[0]?.id || null;
+          const nextDocId =
+            cur.selectedDocId && active.documents.some((d) => d.id === cur.selectedDocId)
+              ? cur.selectedDocId
+              : active.documents[0]?.id || null;
+
           set({
             activeOwnerUid: uid,
             projects: curProjects,
             activeProjectId: active.id,
-            selectedSceneId: active.scenes[0]?.id || null,
-            selectedCharacterId: active.characters[0]?.id || null,
-            selectedDocId: active.documents[0]?.id || null,
+            selectedSceneId: nextSceneId,
+            selectedCharacterId: nextCharId,
+            selectedDocId: nextDocId,
           });
           await saveWorkspace(
             {
@@ -733,14 +800,16 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
           }
           if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
           set({ cloudSyncStatus: allOk ? 'synced' : 'error' });
-          if (!allOk) {
+          if (!allOk && !opts?.background) {
             get().showToast('Initial cloud sync had errors — CineCore will retry automatically.', 'warn');
           }
         }
       } catch (err: any) {
         if (myEpoch !== syncEpoch || useAuthStore.getState().user?.uid !== uid) return;
         set({ cloudSyncStatus: 'error' });
-        get().showToast(err?.message || 'Could not load cloud projects right now.', 'warn');
+        if (!opts?.background) {
+          get().showToast(err?.message || 'Could not load cloud projects right now.', 'warn');
+        }
       }
     },
 
@@ -748,11 +817,21 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
       const myEpoch = ++syncEpoch;
       clearPendingTimers();
 
-      // Immediately clear previous account's in-memory projects on account switch
+      const savedUi = loadUiState(uid);
+      const hashRoute = parseRouteHash();
+      const restoredPage: NavPage = hashRoute.page || savedUi?.activePage || 'projects';
+      const restoredHub: WorkspaceHubId = hashRoute.hub || savedUi?.activeHubWorkspace || 'write';
+
+      // Immediately clear previous account's in-memory projects on account switch (but keep layout steady)
       if (get().activeOwnerUid !== uid) {
-        const placeholder = createBlankProject('Loading Workspace…');
+        const placeholder = createBlankProject('Loading Workspace…', { starterMode: 'blank' });
         set({
           activeOwnerUid: null,
+          activePage: restoredPage,
+          activeHubWorkspace: restoredHub,
+          inspectorOpen: savedUi?.inspectorOpen ?? get().inspectorOpen,
+          filmstripOpen: savedUi?.filmstripOpen ?? get().filmstripOpen,
+          focusMode: savedUi?.focusMode ?? false,
           projects: [placeholder],
           activeProjectId: placeholder.id,
           selectedSceneId: placeholder.scenes[0]?.id || null,
@@ -774,7 +853,6 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
             ...legacy,
             projects: migrateDemoProjectIds(legacy.projects),
           };
-          // Persist consumed legacy workspace immediately for this UID even if auth switches mid-load
           await saveWorkspace(migrated, uid);
           saved = migrated;
         }
@@ -784,29 +862,51 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
 
       if (saved && saved.projects.length > 0) {
         const projects = migrateDemoProjectIds(saved.projects);
-        const active =
-          projects.find((p) => p.id === saved.activeProjectId) || projects[0];
+        const wantedProjId = savedUi?.activeProjectId || saved.activeProjectId;
+        const active = projects.find((p) => p.id === wantedProjId) || projects[0];
+        const nextSceneId =
+          savedUi?.selectedSceneId && active.scenes.some((s) => s.id === savedUi.selectedSceneId)
+            ? savedUi.selectedSceneId
+            : active.scenes[0]?.id || null;
+        const nextCharId =
+          savedUi?.selectedCharacterId && active.characters.some((c) => c.id === savedUi.selectedCharacterId)
+            ? savedUi.selectedCharacterId
+            : active.characters[0]?.id || null;
+        const nextDocId =
+          savedUi?.selectedDocId && active.documents.some((d) => d.id === savedUi.selectedDocId)
+            ? savedUi.selectedDocId
+            : active.documents[0]?.id || null;
+
         document.documentElement.setAttribute('data-theme', saved.theme || get().theme || 'darkroom');
         document.documentElement.setAttribute('data-palette', saved.palette || get().palette || 'sunset');
         set({
           hydrated: true,
           activeOwnerUid: uid,
+          activePage: restoredPage,
+          activeHubWorkspace: restoredHub,
+          inspectorOpen: savedUi?.inspectorOpen ?? get().inspectorOpen,
+          filmstripOpen: savedUi?.filmstripOpen ?? get().filmstripOpen,
+          focusMode: savedUi?.focusMode ?? false,
           theme: saved.theme || get().theme || 'darkroom',
           palette: saved.palette || get().palette || 'sunset',
           projects,
           activeProjectId: active.id,
-          selectedSceneId: active.scenes[0]?.id || null,
-          selectedCharacterId: active.characters[0]?.id || null,
-          selectedDocId: active.documents[0]?.id || null,
+          selectedSceneId: nextSceneId,
+          selectedCharacterId: nextCharId,
+          selectedDocId: nextDocId,
           historyPast: [],
           historyFuture: [],
           saveStatus: 'saved',
         });
+        // Non-blocking background sync so refresh renders the exact cached page instantly with zero lag
+        void get().pullProjectsFromCloud({ background: true });
       } else {
         const fresh = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
         set({
           hydrated: true,
           activeOwnerUid: uid,
+          activePage: restoredPage,
+          activeHubWorkspace: restoredHub,
           projects: [fresh],
           activeProjectId: fresh.id,
           selectedSceneId: fresh.scenes[0]?.id || null,
@@ -816,18 +916,21 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
           historyFuture: [],
           saveStatus: 'saved',
         });
+        void get().pullProjectsFromCloud({ background: true });
       }
-
-      await get().pullProjectsFromCloud();
     },
 
     resetForSignOut: () => {
       syncEpoch++;
       clearPendingTimers();
+      clearLastUiHint();
+      clearScrollCache();
+      syncRouteHash('projects', 'write');
       const blank = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
       set({
         activeOwnerUid: null,
         activePage: 'projects',
+        activeHubWorkspace: 'write',
         projects: [blank],
         activeProjectId: blank.id,
         selectedSceneId: blank.scenes[0]?.id || null,
@@ -2981,3 +3084,25 @@ export function useActiveProject(): CineCoreProject {
     (s) => s.projects.find((p) => p.id === s.activeProjectId) || s.projects[0]
   );
 }
+
+// Automatically mirror navigation/selection/layout state per signed-in UID + URL hash
+// so refreshing always restores the exact same spot with zero lag.
+let lastPersistedUiSig = '';
+useCineCoreStore.subscribe((s) => {
+  if (!s.hydrated || !s.activeOwnerUid) return;
+  const sig = `${s.activeOwnerUid}|${s.activePage}|${s.activeHubWorkspace}|${s.activeProjectId}|${s.selectedSceneId || ''}|${s.selectedCharacterId || ''}|${s.selectedDocId || ''}|${s.inspectorOpen ? 1 : 0}|${s.filmstripOpen ? 1 : 0}|${s.focusMode ? 1 : 0}`;
+  if (sig === lastPersistedUiSig) return;
+  lastPersistedUiSig = sig;
+  syncRouteHash(s.activePage, s.activeHubWorkspace);
+  saveUiState(s.activeOwnerUid, {
+    activePage: s.activePage,
+    activeHubWorkspace: s.activeHubWorkspace,
+    activeProjectId: s.activeProjectId,
+    selectedSceneId: s.selectedSceneId,
+    selectedCharacterId: s.selectedCharacterId,
+    selectedDocId: s.selectedDocId,
+    inspectorOpen: s.inspectorOpen,
+    filmstripOpen: s.filmstripOpen,
+    focusMode: s.focusMode,
+  });
+});

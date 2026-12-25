@@ -221,7 +221,7 @@ export function StoryFlowView() {
   };
 
   return (
-    <div className="h-full overflow-y-auto px-4 sm:px-8 py-6">
+    <div data-scroll-key="flow" className="h-full overflow-y-auto px-4 sm:px-8 py-6">
       <div className="max-w-4xl mx-auto space-y-5 animate-enter">
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-3">

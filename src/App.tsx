@@ -1,10 +1,17 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { AuthGate } from './components/auth/AuthGate';
 import { ProfileModal } from './components/auth/ProfileModal';
+import { CinemaLoader } from './components/common/CinemaLoader';
 import { AppShell } from './components/layout/AppShell';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { useAuthStore } from './store/useAuthStore';
 import { useCineCoreStore } from './store/useCineCoreStore';
+import {
+  getSavedScrollPosition,
+  isValidHub,
+  parseRouteHash,
+  recordScrollPosition,
+} from './utils/uiSession';
 
 const ProjectsHubView = lazy(() =>
   import('./components/views/ProjectsHubView').then((m) => ({ default: m.ProjectsHubView }))
@@ -98,19 +105,7 @@ const VaultView = lazy(() =>
 );
 
 function ViewFallback() {
-  return (
-    <div className="min-h-[60vh] flex items-center justify-center px-6" role="status" aria-live="polite">
-      <div className="apple-glass border border-[var(--border-subtle)] rounded-2xl px-6 py-5 flex items-center gap-3.5 shadow-sm">
-        <span
-          className="w-5 h-5 rounded-full border-2 border-[var(--border-strong)] border-t-[var(--accent-primary)] animate-spin shrink-0"
-          aria-hidden="true"
-        />
-        <span className="font-mono-ui text-xs tracking-wide text-[var(--ink-muted)]">
-          Loading workspace…
-        </span>
-      </div>
-    </div>
-  );
+  return <CinemaLoader variant="inline" label="Loading scene…" />;
 }
 
 function ActivePageRouter() {
@@ -181,6 +176,96 @@ function ActivePageRouter() {
 
 function AppContent() {
   const activePage = useCineCoreStore((s) => s.activePage);
+  const selectedSceneId = useCineCoreStore((s) => s.selectedSceneId);
+  const selectedDocId = useCineCoreStore((s) => s.selectedDocId);
+  const hydrated = useCineCoreStore((s) => s.hydrated);
+  const activeOwnerUid = useCineCoreStore((s) => s.activeOwnerUid);
+  const openWorkspaceHub = useCineCoreStore((s) => s.openWorkspaceHub);
+  const setActivePage = useCineCoreStore((s) => s.setActivePage);
+
+  // Sync browser hash changes (Back/Forward or direct #/page navigation)
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseRouteHash();
+      if (!parsed.page) return;
+      if (parsed.page === 'workspace_hub' && isValidHub(parsed.hub)) {
+        openWorkspaceHub(parsed.hub);
+      } else {
+        setActivePage(parsed.page);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [openWorkspaceHub, setActivePage]);
+
+  // Passive delegated scroll-position recorder for all [data-scroll-key] containers
+  useEffect(() => {
+    const onScroll = (e: Event) => {
+      const uid = useCineCoreStore.getState().activeOwnerUid;
+      if (!uid) return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      const key = target.getAttribute('data-scroll-key');
+      if (key) {
+        recordScrollPosition(uid, key, target.scrollTop);
+      }
+    };
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => document.removeEventListener('scroll', onScroll, true);
+  }, []);
+
+  // Restore exact scroll offset smoothly whenever page/scene/doc mounts or finishes hydrating
+  useEffect(() => {
+    if (!hydrated || !activeOwnerUid) return;
+    let cancelled = false;
+    const applyRestore = () => {
+      if (cancelled) return;
+      document.querySelectorAll<HTMLElement>('[data-scroll-key]').forEach((el) => {
+        const key = el.getAttribute('data-scroll-key');
+        if (!key) return;
+        const targetTop = getSavedScrollPosition(activeOwnerUid, key);
+        if (targetTop > 0 && Math.abs(el.scrollTop - targetTop) > 2) {
+          el.scrollTop = targetTop;
+        }
+      });
+    };
+    const cancelIfUserScrolls = () => {
+      cancelled = true;
+    };
+    window.addEventListener('wheel', cancelIfUserScrolls, { passive: true, once: true });
+    window.addEventListener('touchstart', cancelIfUserScrolls, { passive: true, once: true });
+    const raf1 = requestAnimationFrame(() => requestAnimationFrame(applyRestore));
+    const timer = window.setTimeout(applyRestore, 140);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+      window.clearTimeout(timer);
+      window.removeEventListener('wheel', cancelIfUserScrolls);
+      window.removeEventListener('touchstart', cancelIfUserScrolls);
+    };
+  }, [hydrated, activeOwnerUid, activePage, selectedSceneId, selectedDocId]);
+
+  // Idle-warm the two primary editors so switching feels instantaneous
+  useEffect(() => {
+    if (!hydrated) return;
+    const warm = () => {
+      void import('./components/editor/ScreenplayStudio');
+      void import('./components/views/WriterHubView');
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm);
+      return () => {
+        window.cancelIdleCallback?.(id);
+      };
+    }
+    const t = globalThis.setTimeout(warm, 600);
+    return () => globalThis.clearTimeout(t);
+  }, [hydrated]);
+
+  if (!hydrated) {
+    return <CinemaLoader variant="fullscreen" label="Restoring your cut…" />;
+  }
+
   if (activePage === 'projects') {
     return (
       <>

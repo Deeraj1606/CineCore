@@ -827,3 +827,81 @@
     animation: none !important;
   }
 }
+
+/* ---------- Cinema Camera Recording Loader ---------- */
+@keyframes cinemaRecBlink {
+  0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 10px rgba(255, 69, 58, 0.85); }
+  50% { opacity: 0.35; transform: scale(0.88); box-shadow: 0 0 2px rgba(255, 69, 58, 0.25); }
+}
+
+@keyframes cinemaReelSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cinemaGatePulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent-primary) 45%, transparent)); }
+  50% { transform: scale(1.06); filter: drop-shadow(0 0 18px color-mix(in srgb, var(--accent-amber) 62%, transparent)); }
+}
+
+@keyframes cinemaFilmstripGlide {
+  from { transform: translate3d(-48px, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+.cinema-rec-dot {
+  animation: cinemaRecBlink 1.15s ease-in-out infinite;
+}
+
+.cinema-reel-spin {
+  animation: cinemaReelSpin 2.6s linear infinite;
+  will-change: transform;
+}
+
+.cinema-gate-pulse {
+  animation: cinemaGatePulse 1.8s ease-in-out infinite;
+}
+
+.cinema-filmstrip-track {
+  position: absolute;
+  inset: 0 -48px 0 0;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 8px,
+      color-mix(in srgb, var(--accent-amber) 92%, transparent) 8px,
+      color-mix(in srgb, var(--accent-primary) 92%, transparent) 16px,
+      transparent 16px,
+      transparent 24px
+    ),
+    var(--accent-gradient);
+  background-size: 48px 100%, 100% 100%;
+  background-blend-mode: screen;
+  opacity: 0.9;
+  animation: cinemaFilmstripGlide 0.68s linear infinite;
+  will-change: transform;
+}
+
+.cinema-vf-corner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: color-mix(in srgb, var(--ink-primary) 45%, var(--accent-amber));
+  border-style: solid;
+  pointer-events: none;
+}
+
+.cinema-vf-tl { top: 12px; left: 12px; border-width: 2px 0 0 2px; border-top-left-radius: 5px; }
+.cinema-vf-tr { top: 12px; right: 12px; border-width: 2px 2px 0 0; border-top-right-radius: 5px; }
+.cinema-vf-bl { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; border-bottom-left-radius: 5px; }
+.cinema-vf-br { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; border-bottom-right-radius: 5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cinema-rec-dot,
+  .cinema-reel-spin,
+  .cinema-gate-pulse,
+  .cinema-filmstrip-track {
+    animation: none !important;
+  }
+}

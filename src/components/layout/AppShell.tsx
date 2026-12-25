@@ -956,7 +956,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Scrollable Workspace Content */}
-        <main className="flex-1 min-h-0 overflow-auto relative">{children}</main>
+        <main data-scroll-key={`main:${activePage}`} className="flex-1 min-h-0 overflow-auto relative">{children}</main>
       </div>
 
       {/* Apple Floating Toast */}

@@ -367,7 +367,7 @@ export function WriterHubView() {
             </div>
           )
         ) : (
-          <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-6">
+          <div data-scroll-key="writer:episodes" className="flex-1 overflow-y-auto px-5 sm:px-8 py-6">
             <div className="max-w-5xl mx-auto space-y-5 animate-enter">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>

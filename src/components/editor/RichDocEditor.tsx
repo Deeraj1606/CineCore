@@ -864,7 +864,7 @@ export function RichDocEditor({
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-5">
+        <div data-scroll-key={`doc:${doc.id}`} className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-5">
           <div
             className={`mx-auto transition-all origin-top ${
               isPageless

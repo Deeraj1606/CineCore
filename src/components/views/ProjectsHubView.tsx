@@ -195,7 +195,7 @@ export function ProjectsHubView() {
       </header>
 
       {/* Main Launcher Content */}
-      <main className="relative z-10 flex-1 overflow-y-auto px-5 sm:px-10 py-8 sm:py-10">
+      <main data-scroll-key="projects" className="relative z-10 flex-1 overflow-y-auto px-5 sm:px-10 py-8 sm:py-10">
         <div className="max-w-7xl mx-auto space-y-8 animate-enter">
           {/* Calm, Minimal Header */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

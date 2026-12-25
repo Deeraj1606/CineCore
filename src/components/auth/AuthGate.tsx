@@ -10,6 +10,7 @@ import {
 import { isFirebaseConfigured } from '../../lib/firebase';
 import { useAuthStore } from '../../store/useAuthStore';
 import { Button, Input } from '../common/ui';
+import { CinemaLoader } from '../common/CinemaLoader';
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const {
@@ -30,6 +31,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   // Signed in — enter CineCore studio.
   if (user) return <>{children}</>;
+
+  // While restoring the session on refresh, show the cinema camera viewfinder instead of flashing sign-in.
+  if (!initialized) return <CinemaLoader variant="fullscreen" label="Opening studio…" />;
 
   return (
     <div className="min-h-screen w-screen cinema-canvas-bg flex items-center justify-center p-5 relative overflow-hidden">
@@ -91,12 +95,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
         {/* Right Auth Panel */}
         <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-center space-y-6">
-          {!initialized ? (
-            <div className="flex flex-col items-center justify-center py-14 gap-3 text-[var(--ink-muted)]">
-              <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-primary)]" />
-              <span className="text-xs font-mono-ui uppercase tracking-wider">Opening studio…</span>
-            </div>
-          ) : !isFirebaseConfigured ? (
+          {!isFirebaseConfigured ? (
             <div className="space-y-4 text-center py-8">
               <img
                 src="/cinecore-mark.png"
