@@ -23,6 +23,7 @@ import {
   LayoutGrid,
   Link2,
   MapPin,
+  Megaphone,
   Mic,
   Moon,
   Network,
@@ -38,6 +39,7 @@ import {
   Sun,
   Undo2,
   UserCheck,
+  UserCircle2,
   Users,
 } from 'lucide-react';
 import { useAccessStore } from '../../store/useAccessStore';
@@ -133,6 +135,8 @@ const WORKSPACES: Workspace[] = [
     defaultPage: 'contacts',
     tabs: [
       { id: 'contacts', label: 'Project Contacts', desc: 'Unified directory', color: '#e11d74', icon: Contact },
+      { id: 'portfolio', label: 'Artist Portfolio', desc: 'Photos, reels, audio & credits', color: '#ec4899', icon: UserCircle2 },
+      { id: 'opportunities', label: 'Opportunities', desc: 'Casting & talent board', color: '#f59e0b', icon: Megaphone },
       { id: 'calendars', label: 'Calendars', desc: 'Timeline & milestones', color: '#f43f8e', icon: CalendarDays },
       { id: 'media', label: 'Media Library', desc: 'Cloud file library', color: '#db2777', icon: HardDrive },
       { id: 'cast', label: 'Cast & Actors', desc: 'Talent & conflicts', color: '#ff2d55', icon: UserCheck },
@@ -219,6 +223,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [secondaryOpen, setSecondaryOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onResize = () => {
+      if (mq.matches) setSecondaryOpen(false);
+    };
+    mq.addEventListener('change', onResize);
+    return () => mq.removeEventListener('change', onResize);
+  }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [newProjModal, setNewProjModal] = useState(false);
@@ -308,6 +321,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return `${(project.lookbooks || []).length}`;
       case 'contacts':
         return `${project.actors.length + project.crew.length + (project.contacts || []).length}`;
+      case 'portfolio':
+        return 'Reel';
+      case 'opportunities':
+        return 'Open';
       case 'calendars':
         return `${project.shootDays.length + (project.calendarEvents || []).length}`;
       case 'media':
@@ -478,6 +495,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               title="Spotlight Search (⌘K)"
             >
               <Search className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setActivePage('portfolio')}
+              className={`w-10 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
+                activePage === 'portfolio'
+                  ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+              }`}
+              title="Artist Portfolio (Photos, Videos, Songs, Mimicry & Credits)"
+              aria-label="Artist Portfolio"
+            >
+              <UserCircle2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setActivePage('opportunities')}
+              className={`w-10 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
+                activePage === 'opportunities'
+                  ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]'
+              }`}
+              title="Opportunities & Casting Board"
+              aria-label="Opportunities"
+            >
+              <Megaphone className="w-4 h-4" />
             </button>
             {(activePermissions.accessControl || activePermissions.inviteCodeManage) && (
               <button

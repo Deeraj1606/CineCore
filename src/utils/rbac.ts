@@ -25,6 +25,7 @@ export const ROLE_LIST: StudioRole[] = [
   'editor',
   'props',
   'actor',
+  'voice_artist',
   'crew',
 ];
 
@@ -146,9 +147,20 @@ export const ROLE_META: Record<StudioRole, RoleMeta> = {
     department: 'Cast',
     accent: '#ec4899',
     gradient: 'linear-gradient(135deg, #ec4899 0%, #f43f8e 100%)',
-    summary: 'Printable sides, call sheets, schedule & Contacts directory.',
+    summary: 'Portfolio (photos, videos, credits), Opportunities board, sides, schedule & Contacts.',
     promptsDriveOnSignup: false,
-    defaultPage: 'sides',
+    defaultPage: 'portfolio',
+  },
+  voice_artist: {
+    id: 'voice_artist',
+    label: 'Dubbing, Voice & Mimicry',
+    shortLabel: 'Voice',
+    department: 'Voice & Performance',
+    accent: '#f59e0b',
+    gradient: 'linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)',
+    summary: 'Songs, dubbing & mimicry audio vault, video reels, credits & Opportunities search.',
+    promptsDriveOnSignup: false,
+    defaultPage: 'portfolio',
   },
   crew: {
     id: 'crew',
@@ -389,6 +401,26 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StudioRole, RolePermissions> = {
     inviteCodeManage: false,
     postReleaseEdit: false,
   },
+  voice_artist: {
+    storyAccess: false,
+    scriptRead: false,
+    scriptComment: false,
+    scriptEdit: false,
+    mainDraftEdit: false,
+    docsEdit: false,
+    breakdownEdit: false,
+    propsEdit: false,
+    locationsEdit: false,
+    castCrewEdit: false,
+    scheduleEdit: false,
+    visualEdit: false,
+    mediaEdit: false,
+    budgetAccess: false,
+    contactsAccess: false,
+    accessControl: false,
+    inviteCodeManage: false,
+    postReleaseEdit: false,
+  },
   crew: {
     storyAccess: false,
     scriptRead: false,
@@ -429,7 +461,15 @@ export function resolvePermissions(role: StudioRole, overrides?: Partial<RolePer
 /** Check whether a given role + permissions can open a page route. */
 export function canAccessPage(page: NavPage, role: StudioRole, perms: RolePermissions): boolean {
   // Always accessible personal/global pages
-  if (page === 'projects' || page === 'settings' || page === 'workspace_hub') return true;
+  if (
+    page === 'projects' ||
+    page === 'settings' ||
+    page === 'workspace_hub' ||
+    page === 'portfolio' ||
+    page === 'opportunities'
+  ) {
+    return true;
+  }
   if (role === 'director') return true;
 
   switch (page) {
@@ -468,7 +508,7 @@ export function canAccessPage(page: NavPage, role: StudioRole, perms: RolePermis
     case 'contacts':
       return perms.contactsAccess;
     case 'sides':
-      return role === 'actor' || perms.castCrewEdit || perms.scriptRead || perms.visualEdit;
+      return role === 'actor' || role === 'voice_artist' || perms.castCrewEdit || perms.scriptRead || perms.visualEdit;
     case 'shots':
     case 'storyboards':
     case 'lookbooks':
@@ -477,7 +517,7 @@ export function canAccessPage(page: NavPage, role: StudioRole, perms: RolePermis
       return perms.mediaEdit || perms.visualEdit || perms.propsEdit || perms.locationsEdit;
     case 'calendars':
     case 'schedule':
-      return perms.scheduleEdit || role === 'actor' || role === 'crew' || role === 'dp' || role === 'ad_locations';
+      return perms.scheduleEdit || role === 'actor' || role === 'voice_artist' || role === 'crew' || role === 'dp' || role === 'ad_locations';
     case 'budget':
       return perms.budgetAccess;
     default:
@@ -488,10 +528,10 @@ export function canAccessPage(page: NavPage, role: StudioRole, perms: RolePermis
 export function canAccessHub(hub: WorkspaceHubId, role: StudioRole, perms: RolePermissions): boolean {
   if (role === 'director') return true;
   if (hub === 'write') return perms.storyAccess || perms.scriptRead || perms.docsEdit || perms.visualEdit;
-  if (hub === 'chars') return perms.breakdownEdit || perms.propsEdit || perms.scheduleEdit || role === 'actor';
+  if (hub === 'chars') return perms.breakdownEdit || perms.propsEdit || perms.scheduleEdit || role === 'actor' || role === 'voice_artist';
   if (hub === 'insights') return perms.visualEdit || perms.storyAccess || perms.budgetAccess;
-  if (hub === 'produce') return perms.castCrewEdit || perms.contactsAccess || perms.mediaEdit || perms.scheduleEdit;
-  if (hub === 'shoot') return perms.locationsEdit || perms.budgetAccess || perms.scheduleEdit || role === 'crew' || role === 'actor';
+  if (hub === 'produce') return perms.castCrewEdit || perms.contactsAccess || perms.mediaEdit || perms.scheduleEdit || role === 'actor' || role === 'voice_artist';
+  if (hub === 'shoot') return perms.locationsEdit || perms.budgetAccess || perms.scheduleEdit || role === 'crew' || role === 'actor' || role === 'voice_artist';
   return false;
 }
 

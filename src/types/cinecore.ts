@@ -34,7 +34,9 @@ export type NavPage =
   | 'budget'
   | 'vault'
   | 'settings'
-  | 'access';
+  | 'access'
+  | 'portfolio'
+  | 'opportunities';
 
 export type ScriptElementType =
   | 'scene_heading'

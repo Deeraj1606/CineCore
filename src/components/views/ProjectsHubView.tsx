@@ -16,6 +16,7 @@ import {
   Theater,
   Trash2,
   Tv,
+  UserCircle2,
   Video,
 } from 'lucide-react';
 import { useAccessStore } from '../../store/useAccessStore';
@@ -176,6 +177,24 @@ export function ProjectsHubView() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActivePage('portfolio')}
+            aria-label="Open Artist Portfolio"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] cursor-pointer focus-ring"
+          >
+            <UserCircle2 className="w-4 h-4 text-[#ec4899]" />
+            <span className="hidden md:inline">Portfolio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePage('opportunities')}
+            aria-label="Open Opportunities Board"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-9 rounded-xl text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] cursor-pointer focus-ring"
+          >
+            <Megaphone className="w-4 h-4 text-[#f59e0b]" />
+            <span className="hidden md:inline">Opportunities</span>
+          </button>
           {cloudSyncStatus === 'synced' && (
             <Badge tone="sage" className="hidden sm:inline-flex">
               Saved
@@ -228,7 +247,13 @@ export function ProjectsHubView() {
                 {projects.length} project{projects.length === 1 ? '' : 's'} · Pick one to open, or create something new.
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button variant="ghost" size="sm" className="sm:hidden" onClick={() => setActivePage('portfolio')}>
+                <UserCircle2 className="w-4 h-4 text-[#ec4899]" /> Portfolio
+              </Button>
+              <Button variant="ghost" size="sm" className="sm:hidden" onClick={() => setActivePage('opportunities')}>
+                <Megaphone className="w-4 h-4 text-[#f59e0b]" /> Calls
+              </Button>
               <Button variant="secondary" size="md" onClick={() => setJoinOpen(true)}>
                 <KeyRound className="w-4 h-4 text-[var(--accent-amber)]" /> Join with Code
               </Button>

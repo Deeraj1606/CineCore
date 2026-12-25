@@ -27,7 +27,7 @@ const DELETE_BATCH_SIZE = 100;
 
 const VALID_ROLES = new Set([
   "director", "producer", "writer", "ad_chief", "ad_cast", "ad_props",
-  "ad_locations", "dp", "editor", "props", "actor", "crew",
+  "ad_locations", "dp", "editor", "props", "actor", "voice_artist", "crew",
 ]);
 
 type PermMap = Record<string, boolean>;
@@ -44,6 +44,7 @@ const DEFAULT_PERMS: Record<string, PermMap> = {
   editor: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: true, breakdownEdit: true, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: true, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: true },
   props: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: true, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: true, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
   actor: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: false, budgetAccess: false, contactsAccess: true, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
+  voice_artist: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: false, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
   crew: { storyAccess: false, scriptRead: false, scriptComment: false, scriptEdit: false, mainDraftEdit: false, docsEdit: false, breakdownEdit: false, propsEdit: false, locationsEdit: false, castCrewEdit: false, scheduleEdit: false, visualEdit: false, mediaEdit: false, budgetAccess: false, contactsAccess: false, accessControl: false, inviteCodeManage: false, postReleaseEdit: false },
 };
 
@@ -1352,23 +1353,378 @@ Deno.serve(async (req: Request) => {
         return json(req, { ok: true });
       }
 
+      case "get_artist_profile": {
+        const { data: prof } = await admin.from("cinecore_artist_profiles").select("*").eq("uid", uid).maybeSingle();
+        const { data: mediaRows } = await admin
+          .from("cinecore_artist_media")
+          .select("*")
+          .eq("owner_id", uid)
+          .order("created_at", { ascending: false });
+        const media = [];
+        for (const m of mediaRows || []) {
+          let signedUrl: string | null = null;
+          if (m.storage_path) {
+            const { data: s } = await admin.storage.from(m.bucket || BUCKET).createSignedUrl(m.storage_path, SIGNED_URL_TTL_SECONDS);
+            signedUrl = s?.signedUrl || null;
+          }
+          media.push({
+            id: m.id,
+            ownerId: m.owner_id,
+            kind: m.media_kind,
+            category: m.category,
+            title: m.title,
+            language: m.language,
+            impressionTag: m.impression_tag,
+            year: m.year,
+            durationSec: m.duration_sec,
+            storagePath: m.storage_path,
+            url: signedUrl || m.external_url || null,
+            externalUrl: m.external_url,
+            mimeType: m.mime_type,
+            sizeBytes: Number(m.size_bytes || 0),
+            caption: m.caption,
+            createdAt: m.created_at,
+          });
+        }
+        if (!prof) return json(req, { profile: null });
+        return json(req, {
+          profile: {
+            uid: prof.uid,
+            stageName: prof.stage_name,
+            roles: prof.roles || [],
+            headline: prof.headline,
+            bio: prof.bio,
+            city: prof.city,
+            languages: prof.languages || [],
+            vocalSkills: prof.vocal_skills || [],
+            ageRange: prof.age_range,
+            height: prof.height,
+            availability: prof.availability,
+            isPublic: prof.is_public,
+            credits: prof.credits || [],
+            socialLinks: prof.social_links || {},
+            media,
+            updatedAt: prof.updated_at,
+          },
+        });
+      }
+
+      case "upsert_artist_profile": {
+        const p = body.profile && typeof body.profile === "object" ? (body.profile as Record<string, unknown>) : null;
+        if (!p) return json(req, { error: "Missing profile" }, 400);
+        const row = {
+          uid,
+          stage_name: String(p.stageName || "").slice(0, 120),
+          roles: Array.isArray(p.roles) ? p.roles.slice(0, 12).map((x) => String(x).slice(0, 60)) : [],
+          headline: String(p.headline || "").slice(0, 220),
+          bio: String(p.bio || "").slice(0, 3000),
+          city: String(p.city || "").slice(0, 120),
+          languages: Array.isArray(p.languages) ? p.languages.slice(0, 16).map((x) => String(x).slice(0, 40)) : [],
+          vocal_skills: Array.isArray(p.vocalSkills) ? p.vocalSkills.slice(0, 30).map((x) => String(x).slice(0, 60)) : [],
+          age_range: String(p.ageRange || "").slice(0, 40),
+          height: String(p.height || "").slice(0, 40),
+          availability: ["available", "on_hold", "booked"].includes(String(p.availability)) ? String(p.availability) : "available",
+          is_public: p.isPublic !== false,
+          credits: Array.isArray(p.credits) ? p.credits.slice(0, 100) : [],
+          social_links: p.socialLinks && typeof p.socialLinks === "object" ? p.socialLinks : {},
+          updated_at: new Date().toISOString(),
+        };
+        const { error } = await admin.from("cinecore_artist_profiles").upsert(row, { onConflict: "uid" });
+        if (error) throw error;
+        return json(req, { profile: { ...p, uid, updatedAt: row.updated_at } });
+      }
+
+      case "create_artist_upload_url": {
+        const mediaKind = String(body.mediaKind || "audio");
+        if (!["photo", "video", "audio"].includes(mediaKind)) return json(req, { error: "Invalid media kind" }, 400);
+        const sizeBytes = Number(body.sizeBytes || 0);
+        if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_FILE_BYTES) {
+          return json(req, { error: "File exceeds 25 MB limit." }, 400);
+        }
+        const mimeType = String(body.mimeType || "").split(";")[0].trim().toLowerCase();
+        if (DISALLOWED_MIMES.has(mimeType)) return json(req, { error: "File type not allowed." }, 400);
+        const okMime =
+          (mediaKind === "photo" && mimeType.startsWith("image/")) ||
+          (mediaKind === "audio" && mimeType.startsWith("audio/")) ||
+          (mediaKind === "video" && ["video/mp4", "video/webm", "video/quicktime"].includes(mimeType));
+        if (!okMime) return json(req, { error: "Unsupported MIME type for selected media kind." }, 400);
+        const cleanName = sanitizeFileName(String(body.fileName || "asset"));
+        const storagePath = `${uid}/portfolio/${mediaKind}/${crypto.randomUUID()}_${cleanName}`;
+        const { data: ticket, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(storagePath);
+        if (error || !ticket) throw error || new Error("Failed to create signed upload URL");
+        return json(req, { storagePath, token: ticket.token, bucket: BUCKET });
+      }
+
+      case "register_artist_media": {
+        const kind = String(body.kind || "");
+        if (!["photo", "video", "audio"].includes(kind)) return json(req, { error: "Invalid kind" }, 400);
+        const storagePath = typeof body.storagePath === "string" ? body.storagePath : null;
+        if (storagePath && !storagePath.startsWith(`${uid}/portfolio/`)) return json(req, { error: "Forbidden path" }, 403);
+        const externalUrl = typeof body.externalUrl === "string" && /^https?:\/\//i.test(body.externalUrl) ? body.externalUrl.slice(0, 600) : null;
+        if (!storagePath && !externalUrl) return json(req, { error: "Storage path or URL required" }, 400);
+        const id = `am_${crypto.randomUUID().slice(0, 12)}`;
+        const row = {
+          id,
+          owner_id: uid,
+          media_kind: kind,
+          category: String(body.category || "general").slice(0, 40),
+          title: String(body.title || "Untitled").slice(0, 180),
+          language: String(body.language || "").slice(0, 40),
+          impression_tag: String(body.impressionTag || "").slice(0, 120),
+          year: String(body.year || "").slice(0, 12),
+          duration_sec: safeNonNegInt(body.durationSec, 36_000),
+          bucket: BUCKET,
+          storage_path: storagePath,
+          external_url: externalUrl,
+          mime_type: String(body.mimeType || "").slice(0, 100),
+          size_bytes: safeNonNegInt(body.sizeBytes, MAX_FILE_BYTES),
+          caption: String(body.caption || "").slice(0, 500),
+        };
+        const { error } = await admin.from("cinecore_artist_media").insert(row);
+        if (error) throw error;
+        let url: string | null = externalUrl;
+        if (storagePath) {
+          const { data: s } = await admin.storage.from(BUCKET).createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+          url = s?.signedUrl || null;
+        }
+        return json(req, {
+          item: {
+            id: row.id, ownerId: uid, kind, category: row.category, title: row.title,
+            language: row.language, impressionTag: row.impression_tag, year: row.year,
+            durationSec: row.duration_sec, storagePath, url, externalUrl,
+            mimeType: row.mime_type, sizeBytes: row.size_bytes, caption: row.caption,
+            createdAt: new Date().toISOString(),
+          },
+        });
+      }
+
+      case "delete_artist_orphan": {
+        const storagePath = typeof body.storagePath === "string" ? body.storagePath : "";
+        if (!storagePath.startsWith(`${uid}/portfolio/`)) return json(req, { error: "Forbidden path" }, 403);
+        await admin.storage.from(BUCKET).remove([storagePath]);
+        return json(req, { ok: true });
+      }
+
+      case "delete_artist_media": {
+        const mediaId = typeof body.mediaId === "string" ? body.mediaId : "";
+        if (!isSafeSegment(mediaId)) return json(req, { error: "Invalid mediaId" }, 400);
+        const { data: row } = await admin.from("cinecore_artist_media").select("storage_path, bucket").eq("id", mediaId).eq("owner_id", uid).maybeSingle();
+        if (row?.storage_path && String(row.storage_path).startsWith(`${uid}/portfolio/`)) {
+          await admin.storage.from(row.bucket || BUCKET).remove([row.storage_path]);
+        }
+        await admin.from("cinecore_artist_media").delete().eq("id", mediaId).eq("owner_id", uid);
+        return json(req, { ok: true });
+      }
+
+      case "list_opportunities": {
+        let q = admin.from("cinecore_opportunities").select("*").order("created_at", { ascending: false }).limit(100);
+        if (typeof body.category === "string" && body.category && body.category !== "all") {
+          q = q.eq("category", body.category);
+        }
+        const { data: rows, error } = await q;
+        if (error) throw error;
+        const opportunities = (rows || []).map((r) => ({
+          id: r.id,
+          ownerUid: r.owner_uid,
+          projectId: r.owner_uid === uid ? r.project_id : null,
+          showProjectTitle: Boolean(r.show_project_title),
+          projectTitlePublic: r.show_project_title ? r.project_title_public : "",
+          bannerName: r.banner_name,
+          title: r.title,
+          category: r.category,
+          roleNeeded: r.role_needed,
+          languages: r.languages || [],
+          city: r.city,
+          isRemote: Boolean(r.is_remote),
+          payType: r.pay_type,
+          budgetAmount: Number(r.budget_amount || 0),
+          budgetCurrency: r.budget_currency || "INR",
+          deadline: r.deadline,
+          description: r.description,
+          requirements: r.requirements,
+          status: r.status,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        }));
+        return json(req, { opportunities });
+      }
+
+      case "upsert_opportunity": {
+        const o = body.opportunity && typeof body.opportunity === "object" ? (body.opportunity as Record<string, unknown>) : null;
+        if (!o || !isSafeSegment(o.id) || !String(o.title || "").trim()) return json(req, { error: "Invalid opportunity" }, 400);
+        const now = new Date().toISOString();
+        const row = {
+          id: String(o.id),
+          owner_uid: uid,
+          project_id: o.projectId && isSafeSegment(o.projectId) ? String(o.projectId) : null,
+          show_project_title: Boolean(o.showProjectTitle),
+          project_title_public: o.showProjectTitle ? String(o.projectTitlePublic || "").slice(0, 180) : "",
+          banner_name: String(o.bannerName || "").slice(0, 120),
+          title: String(o.title).slice(0, 180),
+          category: String(o.category || "acting").slice(0, 40),
+          role_needed: String(o.roleNeeded || "").slice(0, 120),
+          languages: Array.isArray(o.languages) ? o.languages.slice(0, 12).map((x) => String(x).slice(0, 40)) : [],
+          city: String(o.city || "").slice(0, 120),
+          is_remote: Boolean(o.isRemote),
+          pay_type: ["paid", "deferred", "rev_share", "indie"].includes(String(o.payType)) ? String(o.payType) : "paid",
+          budget_amount: safeNonNegNumber(o.budgetAmount, 1_000_000_000),
+          budget_currency: String(o.budgetCurrency || "INR").slice(0, 8).toUpperCase(),
+          deadline: String(o.deadline || "").slice(0, 30),
+          description: String(o.description || "").slice(0, 3000),
+          requirements: String(o.requirements || "").slice(0, 600),
+          status: ["open", "shortlisting", "closed"].includes(String(o.status)) ? String(o.status) : "open",
+          updated_at: now,
+        };
+        const { data: existing } = await admin.from("cinecore_opportunities").select("owner_uid").eq("id", row.id).maybeSingle();
+        if (existing && existing.owner_uid !== uid) return json(req, { error: "Forbidden" }, 403);
+        const { error } = await admin.from("cinecore_opportunities").upsert(row, { onConflict: "id" });
+        if (error) throw error;
+        return json(req, { opportunity: { ...o, ownerUid: uid, updatedAt: now } });
+      }
+
+      case "delete_opportunity": {
+        const opportunityId = typeof body.opportunityId === "string" ? body.opportunityId : "";
+        if (!isSafeSegment(opportunityId)) return json(req, { error: "Invalid opportunityId" }, 400);
+        await admin.from("cinecore_opportunities").delete().eq("id", opportunityId).eq("owner_uid", uid);
+        return json(req, { ok: true });
+      }
+
+      case "apply_opportunity": {
+        const opportunityId = typeof body.opportunityId === "string" ? body.opportunityId : "";
+        if (!isSafeSegment(opportunityId)) return json(req, { error: "Invalid opportunityId" }, 400);
+        const { data: opp } = await admin.from("cinecore_opportunities").select("id, status").eq("id", opportunityId).maybeSingle();
+        if (!opp) return json(req, { error: "Opportunity not found" }, 404);
+        if (opp.status !== "open") return json(req, { error: "Applications are closed for this call." }, 400);
+        const now = new Date().toISOString();
+        const id = `app_${crypto.randomUUID().slice(0, 12)}`;
+        const row = {
+          id,
+          opportunity_id: opportunityId,
+          applicant_uid: uid,
+          applicant_name: String(body.applicantName || "").slice(0, 120),
+          applicant_email: String(body.applicantEmail || "").slice(0, 160),
+          applicant_phone: String(body.applicantPhone || "").slice(0, 40),
+          cover_note: String(body.coverNote || "").slice(0, 2000),
+          attached_media_ids: Array.isArray(body.attachedMediaIds) ? body.attachedMediaIds.slice(0, 20).map((x) => String(x)) : [],
+          portfolio_snapshot: body.portfolioSnapshot && typeof body.portfolioSnapshot === "object" ? body.portfolioSnapshot : {},
+          status: "applied",
+          updated_at: now,
+        };
+        const { error } = await admin
+          .from("cinecore_opportunity_applications")
+          .upsert(row, { onConflict: "opportunity_id,applicant_uid" });
+        if (error) throw error;
+        return json(req, {
+          application: {
+            id: row.id, opportunityId, applicantUid: uid,
+            applicantName: row.applicant_name, applicantEmail: row.applicant_email,
+            applicantPhone: row.applicant_phone, coverNote: row.cover_note,
+            attachedMediaIds: row.attached_media_ids, portfolioSnapshot: row.portfolio_snapshot,
+            status: row.status, createdAt: now, updatedAt: now,
+          },
+        });
+      }
+
+      case "list_my_applications": {
+        const { data: rows, error } = await admin
+          .from("cinecore_opportunity_applications")
+          .select("*")
+          .eq("applicant_uid", uid)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return json(req, {
+          applications: (rows || []).map((r) => ({
+            id: r.id, opportunityId: r.opportunity_id, applicantUid: r.applicant_uid,
+            applicantName: r.applicant_name, applicantEmail: r.applicant_email,
+            applicantPhone: r.applicant_phone, coverNote: r.cover_note,
+            attachedMediaIds: r.attached_media_ids || [], portfolioSnapshot: r.portfolio_snapshot || {},
+            status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
+          })),
+        });
+      }
+
+      case "list_opportunity_applicants": {
+        const opportunityId = typeof body.opportunityId === "string" ? body.opportunityId : "";
+        if (!isSafeSegment(opportunityId)) return json(req, { error: "Invalid opportunityId" }, 400);
+        const { data: opp } = await admin.from("cinecore_opportunities").select("owner_uid").eq("id", opportunityId).maybeSingle();
+        if (!opp || opp.owner_uid !== uid) return json(req, { error: "Forbidden" }, 403);
+        const { data: rows, error } = await admin
+          .from("cinecore_opportunity_applications")
+          .select("*")
+          .eq("opportunity_id", opportunityId)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        const applications = [];
+        for (const r of rows || []) {
+          const snap = (r.portfolio_snapshot && typeof r.portfolio_snapshot === "object"
+            ? JSON.parse(JSON.stringify(r.portfolio_snapshot))
+            : {}) as { attachedMedia?: Array<Record<string, unknown>> };
+          // Refresh signed URLs so the casting director can play applicant songs/videos/headshots inline
+          if (Array.isArray(snap.attachedMedia)) {
+            for (const m of snap.attachedMedia) {
+              if (typeof m.storagePath === "string" && m.storagePath.startsWith(`${r.applicant_uid}/portfolio/`)) {
+                const { data: s } = await admin.storage.from(BUCKET).createSignedUrl(m.storagePath, SIGNED_URL_TTL_SECONDS);
+                if (s?.signedUrl) m.url = s.signedUrl;
+              }
+            }
+          }
+          applications.push({
+            id: r.id, opportunityId: r.opportunity_id, applicantUid: r.applicant_uid,
+            applicantName: r.applicant_name, applicantEmail: r.applicant_email,
+            applicantPhone: r.applicant_phone, coverNote: r.cover_note,
+            attachedMediaIds: r.attached_media_ids || [], portfolioSnapshot: snap,
+            status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
+          });
+        }
+        return json(req, { applications });
+      }
+
+      case "review_opportunity_application": {
+        const applicationId = typeof body.applicationId === "string" ? body.applicationId : "";
+        const status = String(body.status || "");
+        if (!isSafeSegment(applicationId) || !["applied", "shortlisted", "audition", "selected", "declined"].includes(status)) {
+          return json(req, { error: "Invalid status update" }, 400);
+        }
+        const { data: app } = await admin.from("cinecore_opportunity_applications").select("opportunity_id").eq("id", applicationId).maybeSingle();
+        if (!app) return json(req, { error: "Not found" }, 404);
+        const { data: opp } = await admin.from("cinecore_opportunities").select("owner_uid").eq("id", app.opportunity_id).maybeSingle();
+        if (!opp || opp.owner_uid !== uid) return json(req, { error: "Forbidden" }, 403);
+        await admin.from("cinecore_opportunity_applications").update({ status, updated_at: new Date().toISOString() }).eq("id", applicationId);
+        return json(req, { ok: true });
+      }
+
+      case "withdraw_application": {
+        const applicationId = typeof body.applicationId === "string" ? body.applicationId : "";
+        if (!isSafeSegment(applicationId)) return json(req, { error: "Invalid applicationId" }, 400);
+        await admin.from("cinecore_opportunity_applications").delete().eq("id", applicationId).eq("applicant_uid", uid);
+        return json(req, { ok: true });
+      }
+
       case "delete_account": {
         if (body.confirm !== "DELETE_MY_DATA") {
           return json(req, { error: "Confirmation token required." }, 400);
         }
-        // Remove all Storage objects owned by this UID in batches
+        // Remove all Storage objects owned by this UID (project media + personal artist portfolio media) in batches
         const { data: mediaRows, error: listErr } = await admin
           .from("cinecore_media")
           .select("storage_path")
           .eq("owner_id", uid);
         if (listErr) throw listErr;
-        const paths = (mediaRows || [])
+        const { data: artistMediaRows } = await admin
+          .from("cinecore_artist_media")
+          .select("storage_path")
+          .eq("owner_id", uid);
+        const paths = [...(mediaRows || []), ...(artistMediaRows || [])]
           .map((m) => String(m.storage_path || ""))
           .filter((p) => p.startsWith(`${uid}/`));
         for (let i = 0; i < paths.length; i += DELETE_BATCH_SIZE) {
           await admin.storage.from(BUCKET).remove(paths.slice(i, i + DELETE_BATCH_SIZE));
         }
         // Delete child rows then projects strictly scoped to verified UID
+        await admin.from("cinecore_opportunity_applications").delete().eq("applicant_uid", uid);
+        await admin.from("cinecore_opportunities").delete().eq("owner_uid", uid);
+        await admin.from("cinecore_artist_media").delete().eq("owner_id", uid);
+        await admin.from("cinecore_artist_profiles").delete().eq("uid", uid);
         await admin.from("cinecore_doc_links").delete().eq("owner_id", uid);
         await admin.from("cinecore_project_snapshots").delete().eq("owner_id", uid);
         await admin.from("cinecore_media").delete().eq("owner_id", uid);

@@ -83,6 +83,22 @@ describe('RBAC permissions & role invariants', () => {
     assert.equal(canAccessHub('shoot', 'actor', DEFAULT_ROLE_PERMISSIONS.actor), true);
     assert.equal(canAccessHub('write', 'writer', DEFAULT_ROLE_PERMISSIONS.writer), true);
   });
+
+  it('enables Portfolio & Opportunities for all roles while isolating voice_artist from script/story/contacts', () => {
+    const voice = DEFAULT_ROLE_PERMISSIONS.voice_artist;
+    assert.equal(voice.storyAccess, false);
+    assert.equal(voice.scriptEdit, false);
+    assert.equal(voice.mainDraftEdit, false);
+    assert.equal(voice.contactsAccess, false);
+    assert.equal(canAccessPage('portfolio', 'voice_artist', voice), true);
+    assert.equal(canAccessPage('opportunities', 'voice_artist', voice), true);
+    assert.equal(canAccessPage('portfolio', 'actor', DEFAULT_ROLE_PERMISSIONS.actor), true);
+    assert.equal(canAccessPage('opportunities', 'actor', DEFAULT_ROLE_PERMISSIONS.actor), true);
+    for (const role of ROLE_LIST) {
+      assert.equal(canAccessPage('portfolio', role, DEFAULT_ROLE_PERMISSIONS[role]), true);
+      assert.equal(canAccessPage('opportunities', role, DEFAULT_ROLE_PERMISSIONS[role]), true);
+    }
+  });
 });
 
 describe('Currency conversion & INR formatting', () => {

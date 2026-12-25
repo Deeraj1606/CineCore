@@ -153,6 +153,8 @@ export function WorkspaceHubView() {
         gradient: 'linear-gradient(135deg, #e11d74 0%, #f43f8e 100%)',
         tiles: [
           { id: 'contacts', label: 'Project Contacts', desc: 'Unified directory of vendors, safety, press & talent', meta: `${project.actors.length + project.crew.length + (project.contacts || []).length} people`, color: '#e11d74', icon: Contact },
+          { id: 'portfolio', label: 'Artist Portfolio', desc: 'Headshots, reels, songs, dubbing, mimicry & credits', meta: 'Showreel', color: '#ec4899', icon: UserCheck, badge: 'NEW' },
+          { id: 'opportunities', label: 'Opportunities Board', desc: 'Search casting calls, auditions & apply with portfolio', meta: 'Live', color: '#f59e0b', icon: Briefcase, badge: 'NEW' },
           { id: 'calendars', label: 'Production Calendars', desc: 'Prep dates, scouts, permits, shoots & festival deadlines', meta: `${project.shootDays.length + (project.calendarEvents || []).length} events`, color: '#f43f8e', icon: CalendarDays },
           { id: 'media', label: 'Media Library', desc: 'Private cloud library for photos & storyboards', meta: 'Cloud', color: '#db2777', icon: HardDrive },
           { id: 'cast', label: 'Cast & Actors', desc: 'Auditions, holds, conflicts, rates & linked characters', meta: `${project.actors.length} cast`, color: '#ff2d55', icon: UserCheck },

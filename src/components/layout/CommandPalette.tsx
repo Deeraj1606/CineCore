@@ -110,6 +110,8 @@ export function CommandPalette() {
       { id: 'storyboards', label: 'Storyboards (Canvas Sketch & Upload)', icon: Camera },
       { id: 'lookbooks', label: 'Lookbooks & Moodboards', icon: BookOpen },
       { id: 'contacts', label: 'Project Contacts Directory', icon: Users },
+      { id: 'portfolio', label: 'Artist Portfolio (Photos, Reels, Songs & Mimicry)', icon: UserCheck },
+      { id: 'opportunities', label: 'Opportunities & Casting Board', icon: Briefcase },
       { id: 'calendars', label: 'Production Calendars', icon: CalendarDays },
       { id: 'media', label: 'Media Library', icon: HardDrive },
       { id: 'schedule', label: 'Stripboards & Call Sheets', icon: CalendarDays },

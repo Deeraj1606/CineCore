@@ -298,6 +298,8 @@ export function DeskView() {
               accent: '#e11d74',
               tools: [
                 { id: 'contacts', label: 'Project Contacts', meta: `${project.actors.length + project.crew.length + (project.contacts || []).length} people`, icon: Contact },
+                { id: 'portfolio', label: 'Artist Portfolio', meta: 'Reels & audio', icon: UserCheck },
+                { id: 'opportunities', label: 'Opportunities', meta: 'Casting board', icon: CalendarDays },
                 { id: 'calendars', label: 'Calendars', meta: `${project.shootDays.length + (project.calendarEvents || []).length} events`, icon: CalendarDays },
                 { id: 'media', label: 'Media Library', meta: 'Cloud library', icon: HardDrive },
                 { id: 'cast', label: 'Cast & Actors', meta: `${project.actors.length} cast`, icon: UserCheck },

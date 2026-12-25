@@ -9,6 +9,7 @@ import { CommandPalette } from './components/layout/CommandPalette';
 import { useAccessStore } from './store/useAccessStore';
 import { useAuthStore } from './store/useAuthStore';
 import { useCineCoreStore } from './store/useCineCoreStore';
+import { useTalentStore } from './store/useTalentStore';
 import { NavPage } from './types/cinecore';
 import { ROLE_META, canAccessPage } from './utils/rbac';
 import {
@@ -52,6 +53,8 @@ const pageLoaders: Record<NavPage, () => Promise<{ default: ComponentType }>> = 
   vault: () => import('./components/views/VaultView').then((m) => ({ default: m.VaultView })),
   settings: () => import('./components/views/SettingsView').then((m) => ({ default: m.SettingsView })),
   access: () => import('./components/views/AccessControlView').then((m) => ({ default: m.AccessControlView })),
+  portfolio: () => import('./components/views/ArtistPortfolioView').then((m) => ({ default: m.ArtistPortfolioView })),
+  opportunities: () => import('./components/views/OpportunitiesView').then((m) => ({ default: m.OpportunitiesView })),
 };
 
 const pageComponents: Record<NavPage, ComponentType> = {
@@ -87,6 +90,8 @@ const pageComponents: Record<NavPage, ComponentType> = {
   vault: lazy(pageLoaders.vault),
   settings: lazy(pageLoaders.settings),
   access: lazy(pageLoaders.access),
+  portfolio: lazy(pageLoaders.portfolio),
+  opportunities: lazy(pageLoaders.opportunities),
 };
 
 // Immediately warm the exact target page chunk in parallel with Auth on boot
@@ -295,10 +300,16 @@ export default function App() {
           signedInUser.displayName || '',
           signedInUser.photoURL || null
         );
+        void useTalentStore.getState().hydrateTalentForUser(
+          signedInUser.uid,
+          signedInUser.displayName || '',
+          ''
+        );
       },
       () => {
         resetForSignOut({ explicit: false });
         useAccessStore.getState().resetAccessOnSignOut();
+        useTalentStore.getState().resetTalentOnSignOut();
       }
     );
     return () => unsub();

@@ -10,6 +10,7 @@ export type StudioRole =
   | 'editor'
   | 'props'
   | 'actor'
+  | 'voice_artist'
   | 'crew';
 
 export type LifecycleStage =
