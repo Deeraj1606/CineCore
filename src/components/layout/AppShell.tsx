@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       case 'story':
         return `${project.documents.length}`;
       case 'flow':
-        return `${(project.storyFlow || []).length || 7}`;
+        return `${(project.storyFlow || []).length}`;
       case 'characters':
         return `${project.characters.length}`;
       case 'arcs':

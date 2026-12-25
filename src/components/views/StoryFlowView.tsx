@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
@@ -79,12 +79,6 @@ export function StoryFlowView() {
     createSceneFromStoryFlow,
     navigateToEntity,
   } = useCineCoreStore();
-
-  useEffect(() => {
-    if (!project.storyFlow || project.storyFlow.length === 0) {
-      ensureStoryFlow();
-    }
-  }, [project.id, project.storyFlow, ensureStoryFlow]);
 
   const stages = useMemo<StoryFlowStage[]>(() => project.storyFlow || [], [project.storyFlow]);
   // Expand Setting & Conflict by default; click any stage header to open/close inline
@@ -241,7 +235,7 @@ export function StoryFlowView() {
             size="sm"
             variant="secondary"
             onClick={() => {
-              const id = addStoryFlowStage({ label: 'New Stage', subtitle: 'Custom phase', level: 0, stakes: 5 });
+              const id = addStoryFlowStage({ label: '', subtitle: '', level: 0, stakes: 0 });
               setExpandedKeys((prev) => ({ ...prev, [id]: true }));
             }}
           >
@@ -249,6 +243,35 @@ export function StoryFlowView() {
           </Button>
         </div>
 
+        {stages.length === 0 ? (
+          <Card className="p-8 text-center space-y-4">
+            <div className="mx-auto w-11 h-11 rounded-2xl bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] flex items-center justify-center">
+              <GitBranch className="w-5 h-5" />
+            </div>
+            <div className="max-w-md mx-auto space-y-1">
+              <h2 className="font-display text-xl text-[var(--ink-primary)]">No Story Flow Stages Defined</h2>
+              <p className="text-xs text-[var(--ink-muted)]">
+                Start from a blank canvas and define your own stages, emotional highs/lows, and stakes—or initialize the 7 blank film arc buckets.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  const id = addStoryFlowStage({ label: '', subtitle: '', level: 0, stakes: 0 });
+                  setExpandedKeys((prev) => ({ ...prev, [id]: true }));
+                }}
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Custom Stage
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => ensureStoryFlow()}>
+                Initialize 7 Blank Film Stages
+              </Button>
+            </div>
+          </Card>
+        ) : (
+        <>
         {/* Compact Interactive Wave Overview (click any node to expand inline) */}
         <Card className="p-3 overflow-hidden">
           <div className="w-full overflow-x-auto">
@@ -279,7 +302,7 @@ export function StoryFlowView() {
                       {count || stage.level}
                     </text>
                     <text x={x} y={H - 12} textAnchor="middle" fill={open ? 'var(--ink-primary)' : 'var(--ink-secondary)'} fontSize="10.5" fontWeight={open ? '700' : '600'} fontFamily="Inter, system-ui, sans-serif">
-                      {stage.label}
+                      {stage.label || 'Untitled Stage'}
                     </text>
                   </g>
                 );
@@ -320,7 +343,7 @@ export function StoryFlowView() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-bold text-[var(--ink-primary)]">
-                          {idx + 1}. {stage.label}
+                          {idx + 1}. {stage.label || 'Untitled Stage'}
                         </span>
                         {items.length > 0 && (
                           <Badge color={stage.color}>{items.length} {noun}{items.length === 1 ? '' : 's'}</Badge>
@@ -364,10 +387,9 @@ export function StoryFlowView() {
                     </button>
                     <button
                       type="button"
-                      disabled={stages.length <= 1}
                       aria-label="Delete stage"
                       onClick={() => {
-                        if (window.confirm(`Remove "${stage.label}"?`)) deleteStoryFlowStage(stage.id);
+                        if (window.confirm(`Remove "${stage.label || 'Untitled Stage'}"?`)) deleteStoryFlowStage(stage.id);
                       }}
                       className="p-1.5 rounded-lg text-[var(--ink-muted)] hover:bg-red-500/12 hover:text-red-500 disabled:opacity-30 cursor-pointer"
                     >
@@ -384,8 +406,9 @@ export function StoryFlowView() {
                       <Input
                         value={stage.label}
                         onChange={(e) => updateStoryFlowStage(stage.id, { label: e.target.value })}
+                        placeholder="Stage title (e.g. Setting, Inciting Incident)"
                         aria-label="Stage title"
-                        className="text-xs font-semibold py-1 max-w-[240px]"
+                        className="text-xs font-semibold py-1 max-w-[260px]"
                       />
                       <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1">
@@ -607,7 +630,7 @@ export function StoryFlowView() {
                           <span className="text-[var(--ink-muted)] font-mono-ui text-[10px] uppercase">Stakes</span>
                           <input
                             type="range"
-                            min={1}
+                            min={0}
                             max={10}
                             value={stage.stakes}
                             onChange={(e) => updateStoryFlowStage(stage.id, { stakes: Number(e.target.value) })}
@@ -655,6 +678,8 @@ export function StoryFlowView() {
             );
           })}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

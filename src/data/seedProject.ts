@@ -73,14 +73,9 @@ export function createBlankProject(
         }))
       : [];
 
-  const starterDocHtml =
-    format === 'General Writing'
-      ? `<h1>${(title || 'Untitled Document').replace(/</g, '&lt;')}</h1><p>Start writing anything here — essays, stories, scripts, research notes, outlines, or everyday documents. Use the toolbar above for headings, fonts, colors, lists, alignment, and PDF/Word export.</p>`
-      : format === 'Web Series' || format === 'Pilot / Series'
-      ? `<h1>${(title || 'Series Bible').replace(/</g, '&lt;')} — Series Bible</h1><h2>Premise &amp; Logline</h2><p>${(opts?.logline || 'Write the core hook, tone, and season-long question here.').replace(/</g, '&lt;')}</p><h2>Season 1 Arc</h2><p>Outline the pilot launch, mid-season escalation, and finale payoff.</p>`
-      : format === 'Short Film'
-      ? `<h1>${(title || 'Short Film').replace(/</g, '&lt;')} — Story Treatment</h1><p>${(opts?.logline || 'Capture the single compelling moment, character desire, and resonant ending.').replace(/</g, '&lt;')}</p>`
-      : `<h1>${(title || 'Untitled Project').replace(/</g, '&lt;')} — Notes &amp; Treatment</h1><p>${(opts?.logline || 'Draft your premise, treatment, or long-form notes here…').replace(/</g, '&lt;')}</p>`;
+  const starterDocHtml = opts?.logline
+    ? `<h1>${(title || 'Untitled Document').replace(/</g, '&lt;')}</h1><p>${opts.logline.replace(/</g, '&lt;')}</p>`
+    : '<p><br></p>';
 
   const starterDocPlain = starterDocHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -91,7 +86,7 @@ export function createBlankProject(
     meta: {
       title: (title || (format === 'General Writing' ? 'UNTITLED DOC' : 'UNTITLED PROJECT')).toUpperCase(),
       subtitle: opts?.subtitle || '',
-      genre: opts?.genre || (format === 'General Writing' ? 'General' : 'Drama'),
+      genre: opts?.genre || '',
       subgenre: '',
       format,
       logline: opts?.logline || '',
@@ -122,9 +117,9 @@ export function createBlankProject(
               act: 1,
               intExt: 'INT.',
               locationId: null,
-              subLocation: 'UNTITLED ROOM',
+              subLocation: '',
               timeOfDay: 'DAY',
-              title: format === 'Web Series' ? 'S01E01 — Opening Scene' : 'Opening Scene',
+              title: '',
               synopsis: '',
               color: '#c84b31',
               status: 'draft',
@@ -146,8 +141,8 @@ export function createBlankProject(
               breakdownTags: [],
               updatedAt: ts,
               blocks: [
-                blk('scene_heading', 'INT. UNTITLED ROOM - DAY'),
-                blk('action', 'Begin writing your scene. Type @ to link a character or location, # to link a prop, or / for commands.'),
+                blk('scene_heading', ''),
+                blk('action', ''),
               ],
             },
           ],
@@ -204,9 +199,7 @@ export function createBlankProject(
               targetDurationSec: format === 'Commercial' ? 60 : 300,
               status: 'draft',
               updatedAt: ts,
-              segments: [
-                { id: makeId('seg'), order: 1, title: 'Opening Hook', visual: 'Establish mood and key image.', audio: 'VO / Ambient sound bed.', sfxMusic: 'Subtle score rise', durationSec: 15, shotType: 'WS', notes: '' },
-              ],
+              segments: [],
             },
           ]
         : [],

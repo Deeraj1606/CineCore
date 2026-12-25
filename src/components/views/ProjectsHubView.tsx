@@ -121,10 +121,10 @@ export function ProjectsHubView() {
   const [newFormat, setNewFormat] = useState<ProjectFormat>('Short Film');
   const [newTitle, setNewTitle] = useState('');
   const [newSubtitle, setNewSubtitle] = useState('');
-  const [newGenre, setNewGenre] = useState('Drama');
+  const [newGenre, setNewGenre] = useState('');
   const [newLogline, setNewLogline] = useState('');
   const [newEpisodes, setNewEpisodes] = useState(6);
-  const [starterMode, setStarterMode] = useState<'template' | 'blank'>('template');
+  const [starterMode, setStarterMode] = useState<'template' | 'blank'>('blank');
 
   const [renderedAt] = useState(() => Date.now());
 
@@ -153,7 +153,7 @@ export function ProjectsHubView() {
     createProjectWithOptions({
       title: newTitle.trim() || (newFormat === 'General Writing' ? 'Untitled Document' : `New ${newFormat}`),
       subtitle: newSubtitle.trim(),
-      genre: newGenre.trim() || 'Drama',
+      genre: newGenre.trim(),
       format: newFormat,
       logline: newLogline.trim(),
       episodeCount: newFormat === 'Web Series' ? newEpisodes : undefined,
