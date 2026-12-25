@@ -8,7 +8,22 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=2" />
     <link rel="apple-touch-icon" sizes="512x512" href="/cinecore-logo.png?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0c0b0f" />
+    <meta name="theme-color" content="#0d0d11" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('cinecore_ui_prefs_v1');
+          if (!raw) return;
+          var p = JSON.parse(raw);
+          if (p && (p.theme === 'daylight' || p.theme === 'darkroom')) {
+            document.documentElement.setAttribute('data-theme', p.theme);
+          }
+          if (p && p.palette) {
+            document.documentElement.setAttribute('data-palette', p.palette);
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="description" content="CineCore — Screenwriting, story planning, dynamic linking, and film production studio." />
     <meta property="og:title" content="CineCore — Screenplay & Production Studio" />
     <meta property="og:description" content="From first spark to final call sheet. Write, plan, link, and produce in one studio." />

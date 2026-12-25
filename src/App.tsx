@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { ComponentType, Suspense, lazy, useEffect, useState } from 'react';
 import { AuthGate } from './components/auth/AuthGate';
 import { ProfileModal } from './components/auth/ProfileModal';
 import { CinemaLoader } from './components/common/CinemaLoader';
@@ -6,172 +6,96 @@ import { AppShell } from './components/layout/AppShell';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { useAuthStore } from './store/useAuthStore';
 import { useCineCoreStore } from './store/useCineCoreStore';
+import { NavPage } from './types/cinecore';
 import {
   getSavedScrollPosition,
   isValidHub,
+  loadLastUiHint,
   parseRouteHash,
   recordScrollPosition,
 } from './utils/uiSession';
 
-const ProjectsHubView = lazy(() =>
-  import('./components/views/ProjectsHubView').then((m) => ({ default: m.ProjectsHubView }))
-);
-const WriterHubView = lazy(() =>
-  import('./components/views/WriterHubView').then((m) => ({ default: m.WriterHubView }))
-);
-const ScreenplayStudio = lazy(() =>
-  import('./components/editor/ScreenplayStudio').then((m) => ({ default: m.ScreenplayStudio }))
-);
-const AVScriptsView = lazy(() =>
-  import('./components/views/AVScriptsView').then((m) => ({ default: m.AVScriptsView }))
-);
-const AnalyticsView = lazy(() =>
-  import('./components/views/AnalyticsView').then((m) => ({ default: m.AnalyticsView }))
-);
-const BreakdownView = lazy(() =>
-  import('./components/views/BreakdownView').then((m) => ({ default: m.BreakdownView }))
-);
-const BudgetView = lazy(() =>
-  import('./components/views/BudgetView').then((m) => ({ default: m.BudgetView }))
-);
-const CalendarView = lazy(() =>
-  import('./components/views/CalendarView').then((m) => ({ default: m.CalendarView }))
-);
-const CastView = lazy(() =>
-  import('./components/views/CastView').then((m) => ({ default: m.CastView }))
-);
-const CharacterArcsView = lazy(() =>
-  import('./components/views/CharacterArcsView').then((m) => ({ default: m.CharacterArcsView }))
-);
-const CharactersView = lazy(() =>
-  import('./components/views/CharactersView').then((m) => ({ default: m.CharactersView }))
-);
-const ContactsView = lazy(() =>
-  import('./components/views/ContactsView').then((m) => ({ default: m.ContactsView }))
-);
-const CrewView = lazy(() =>
-  import('./components/views/CrewView').then((m) => ({ default: m.CrewView }))
-);
-const DeskView = lazy(() =>
-  import('./components/views/DeskView').then((m) => ({ default: m.DeskView }))
-);
-const LocationsView = lazy(() =>
-  import('./components/views/LocationsView').then((m) => ({ default: m.LocationsView }))
-);
-const LookbooksView = lazy(() =>
-  import('./components/views/LookbooksView').then((m) => ({ default: m.LookbooksView }))
-);
-const MediaLibraryView = lazy(() =>
-  import('./components/views/MediaLibraryView').then((m) => ({ default: m.MediaLibraryView }))
-);
-const NexusGraphView = lazy(() =>
-  import('./components/views/NexusGraphView').then((m) => ({ default: m.NexusGraphView }))
-);
-const PropsView = lazy(() =>
-  import('./components/views/PropsView').then((m) => ({ default: m.PropsView }))
-);
-const ReportsView = lazy(() =>
-  import('./components/views/ReportsView').then((m) => ({ default: m.ReportsView }))
-);
-const ScheduleView = lazy(() =>
-  import('./components/views/ScheduleView').then((m) => ({ default: m.ScheduleView }))
-);
-const ShotsView = lazy(() =>
-  import('./components/views/ShotsView').then((m) => ({ default: m.ShotsView }))
-);
-const SidesView = lazy(() =>
-  import('./components/views/SidesView').then((m) => ({ default: m.SidesView }))
-);
-const StoryStudioView = lazy(() =>
-  import('./components/views/StoryStudioView').then((m) => ({ default: m.StoryStudioView }))
-);
-const StoryFlowView = lazy(() =>
-  import('./components/views/StoryFlowView').then((m) => ({ default: m.StoryFlowView }))
-);
-const WorkspaceHubView = lazy(() =>
-  import('./components/views/WorkspaceHubView').then((m) => ({ default: m.WorkspaceHubView }))
-);
-const DynamicLinksView = lazy(() =>
-  import('./components/views/DynamicLinksView').then((m) => ({ default: m.DynamicLinksView }))
-);
-const AiStudioView = lazy(() =>
-  import('./components/views/AiStudioView').then((m) => ({ default: m.AiStudioView }))
-);
-const StoryboardsView = lazy(() =>
-  import('./components/views/StoryboardsView').then((m) => ({ default: m.StoryboardsView }))
-);
-const VaultView = lazy(() =>
-  import('./components/views/VaultView').then((m) => ({ default: m.VaultView }))
-);
+const pageLoaders: Record<NavPage, () => Promise<{ default: ComponentType }>> = {
+  projects: () => import('./components/views/ProjectsHubView').then((m) => ({ default: m.ProjectsHubView })),
+  writer: () => import('./components/views/WriterHubView').then((m) => ({ default: m.WriterHubView })),
+  screenplay: () => import('./components/editor/ScreenplayStudio').then((m) => ({ default: m.ScreenplayStudio })),
+  av_scripts: () => import('./components/views/AVScriptsView').then((m) => ({ default: m.AVScriptsView })),
+  analytics: () => import('./components/views/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
+  breakdown: () => import('./components/views/BreakdownView').then((m) => ({ default: m.BreakdownView })),
+  budget: () => import('./components/views/BudgetView').then((m) => ({ default: m.BudgetView })),
+  calendars: () => import('./components/views/CalendarView').then((m) => ({ default: m.CalendarView })),
+  cast: () => import('./components/views/CastView').then((m) => ({ default: m.CastView })),
+  arcs: () => import('./components/views/CharacterArcsView').then((m) => ({ default: m.CharacterArcsView })),
+  characters: () => import('./components/views/CharactersView').then((m) => ({ default: m.CharactersView })),
+  contacts: () => import('./components/views/ContactsView').then((m) => ({ default: m.ContactsView })),
+  crew: () => import('./components/views/CrewView').then((m) => ({ default: m.CrewView })),
+  desk: () => import('./components/views/DeskView').then((m) => ({ default: m.DeskView })),
+  locations: () => import('./components/views/LocationsView').then((m) => ({ default: m.LocationsView })),
+  lookbooks: () => import('./components/views/LookbooksView').then((m) => ({ default: m.LookbooksView })),
+  media: () => import('./components/views/MediaLibraryView').then((m) => ({ default: m.MediaLibraryView })),
+  nexus: () => import('./components/views/NexusGraphView').then((m) => ({ default: m.NexusGraphView })),
+  props: () => import('./components/views/PropsView').then((m) => ({ default: m.PropsView })),
+  reports: () => import('./components/views/ReportsView').then((m) => ({ default: m.ReportsView })),
+  schedule: () => import('./components/views/ScheduleView').then((m) => ({ default: m.ScheduleView })),
+  shots: () => import('./components/views/ShotsView').then((m) => ({ default: m.ShotsView })),
+  sides: () => import('./components/views/SidesView').then((m) => ({ default: m.SidesView })),
+  story: () => import('./components/views/StoryStudioView').then((m) => ({ default: m.StoryStudioView })),
+  flow: () => import('./components/views/StoryFlowView').then((m) => ({ default: m.StoryFlowView })),
+  workspace_hub: () => import('./components/views/WorkspaceHubView').then((m) => ({ default: m.WorkspaceHubView })),
+  links: () => import('./components/views/DynamicLinksView').then((m) => ({ default: m.DynamicLinksView })),
+  ai: () => import('./components/views/AiStudioView').then((m) => ({ default: m.AiStudioView })),
+  storyboards: () => import('./components/views/StoryboardsView').then((m) => ({ default: m.StoryboardsView })),
+  vault: () => import('./components/views/VaultView').then((m) => ({ default: m.VaultView })),
+};
+
+const pageComponents: Record<NavPage, ComponentType> = {
+  projects: lazy(pageLoaders.projects),
+  writer: lazy(pageLoaders.writer),
+  screenplay: lazy(pageLoaders.screenplay),
+  av_scripts: lazy(pageLoaders.av_scripts),
+  analytics: lazy(pageLoaders.analytics),
+  breakdown: lazy(pageLoaders.breakdown),
+  budget: lazy(pageLoaders.budget),
+  calendars: lazy(pageLoaders.calendars),
+  cast: lazy(pageLoaders.cast),
+  arcs: lazy(pageLoaders.arcs),
+  characters: lazy(pageLoaders.characters),
+  contacts: lazy(pageLoaders.contacts),
+  crew: lazy(pageLoaders.crew),
+  desk: lazy(pageLoaders.desk),
+  locations: lazy(pageLoaders.locations),
+  lookbooks: lazy(pageLoaders.lookbooks),
+  media: lazy(pageLoaders.media),
+  nexus: lazy(pageLoaders.nexus),
+  props: lazy(pageLoaders.props),
+  reports: lazy(pageLoaders.reports),
+  schedule: lazy(pageLoaders.schedule),
+  shots: lazy(pageLoaders.shots),
+  sides: lazy(pageLoaders.sides),
+  story: lazy(pageLoaders.story),
+  flow: lazy(pageLoaders.flow),
+  workspace_hub: lazy(pageLoaders.workspace_hub),
+  links: lazy(pageLoaders.links),
+  ai: lazy(pageLoaders.ai),
+  storyboards: lazy(pageLoaders.storyboards),
+  vault: lazy(pageLoaders.vault),
+};
+
+// Immediately warm the exact target page chunk in parallel with Auth on boot
+const bootTargetPage: NavPage = parseRouteHash().page || loadLastUiHint()?.activePage || 'projects';
+const bootChunkPromise: Promise<void> = pageLoaders[bootTargetPage]()
+  .then(() => undefined)
+  .catch(() => undefined);
 
 function ViewFallback() {
-  return <CinemaLoader variant="inline" label="Loading scene…" />;
+  // Delayed & boxless so fast cached transitions show zero flicker
+  return <CinemaLoader variant="inline" delayMs={150} label="Loading scene…" />;
 }
 
 function ActivePageRouter() {
   const activePage = useCineCoreStore((s) => s.activePage);
-  switch (activePage) {
-    case 'projects':
-      return <ProjectsHubView />;
-    case 'workspace_hub':
-      return <WorkspaceHubView />;
-    case 'links':
-      return <DynamicLinksView />;
-    case 'ai':
-      return <AiStudioView />;
-    case 'writer':
-      return <WriterHubView />;
-    case 'desk':
-      return <DeskView />;
-    case 'screenplay':
-      return <ScreenplayStudio />;
-    case 'av_scripts':
-      return <AVScriptsView />;
-    case 'story':
-      return <StoryStudioView />;
-    case 'flow':
-      return <StoryFlowView />;
-    case 'characters':
-      return <CharactersView />;
-    case 'arcs':
-      return <CharacterArcsView />;
-    case 'nexus':
-      return <NexusGraphView />;
-    case 'analytics':
-      return <AnalyticsView />;
-    case 'breakdown':
-      return <BreakdownView />;
-    case 'reports':
-      return <ReportsView />;
-    case 'sides':
-      return <SidesView />;
-    case 'props':
-      return <PropsView />;
-    case 'locations':
-      return <LocationsView />;
-    case 'cast':
-      return <CastView />;
-    case 'crew':
-      return <CrewView />;
-    case 'shots':
-      return <ShotsView />;
-    case 'storyboards':
-      return <StoryboardsView />;
-    case 'lookbooks':
-      return <LookbooksView />;
-    case 'contacts':
-      return <ContactsView />;
-    case 'calendars':
-      return <CalendarView />;
-    case 'media':
-      return <MediaLibraryView />;
-    case 'schedule':
-      return <ScheduleView />;
-    case 'budget':
-      return <BudgetView />;
-    case 'vault':
-      return <VaultView />;
-  }
+  const Page = pageComponents[activePage];
+  return <Page />;
 }
 
 function AppContent() {
@@ -235,11 +159,11 @@ function AppContent() {
     window.addEventListener('wheel', cancelIfUserScrolls, { passive: true, once: true });
     window.addEventListener('touchstart', cancelIfUserScrolls, { passive: true, once: true });
     const raf1 = requestAnimationFrame(() => requestAnimationFrame(applyRestore));
-    const timer = window.setTimeout(applyRestore, 140);
+    const timer = globalThis.setTimeout(applyRestore, 140);
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf1);
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
       window.removeEventListener('wheel', cancelIfUserScrolls);
       window.removeEventListener('touchstart', cancelIfUserScrolls);
     };
@@ -249,8 +173,8 @@ function AppContent() {
   useEffect(() => {
     if (!hydrated) return;
     const warm = () => {
-      void import('./components/editor/ScreenplayStudio');
-      void import('./components/views/WriterHubView');
+      void pageLoaders.screenplay();
+      void pageLoaders.writer();
     };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(warm);
@@ -262,15 +186,15 @@ function AppContent() {
     return () => globalThis.clearTimeout(t);
   }, [hydrated]);
 
-  if (!hydrated) {
-    return <CinemaLoader variant="fullscreen" label="Restoring your cut…" />;
-  }
+  // Do not mount the shell or homepage before the user's exact cached workspace is ready
+  if (!hydrated || !activeOwnerUid) return null;
 
   if (activePage === 'projects') {
+    const ProjectsHub = pageComponents.projects;
     return (
       <>
         <Suspense fallback={<ViewFallback />}>
-          <ProjectsHubView />
+          <ProjectsHub />
         </Suspense>
         <CommandPalette />
         <ProfileModal />
@@ -292,18 +216,33 @@ export default function App() {
   const hydrate = useCineCoreStore((s) => s.hydrate);
   const hydrateForUser = useCineCoreStore((s) => s.hydrateForUser);
   const resetForSignOut = useCineCoreStore((s) => s.resetForSignOut);
+  const hydrated = useCineCoreStore((s) => s.hydrated);
+  const activeOwnerUid = useCineCoreStore((s) => s.activeOwnerUid);
   const undo = useCineCoreStore((s) => s.undo);
   const redo = useCineCoreStore((s) => s.redo);
   const initAuthListener = useAuthStore((s) => s.initAuthListener);
+  const authInitialized = useAuthStore((s) => s.initialized);
+  const user = useAuthStore((s) => s.user);
+  const [bootChunkReady, setBootChunkReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void bootChunkPromise.then(() => {
+      if (active) setBootChunkReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     hydrate();
     const unsub = initAuthListener(
-      (user) => {
-        hydrateForUser(user.uid);
+      (signedInUser) => {
+        hydrateForUser(signedInUser.uid);
       },
       () => {
-        resetForSignOut();
+        resetForSignOut({ explicit: false });
       }
     );
     return () => unsub();
@@ -326,9 +265,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo]);
 
+  // ONE single persistent fullscreen cinema viewfinder locked dead-center on the canvas
+  // until auth, cached workspace, AND the exact target page chunk are ALL ready.
+  const waitingForSession = !authInitialized;
+  const waitingForWorkspace = Boolean(user) && (!hydrated || activeOwnerUid !== user!.uid);
+  const waitingForBootChunk = Boolean(user) && !bootChunkReady;
+  const bootLoading = waitingForSession || waitingForWorkspace || waitingForBootChunk;
+
   return (
-    <AuthGate>
-      <AppContent />
-    </AuthGate>
+    <>
+      <AuthGate>
+        <AppContent />
+      </AuthGate>
+      <CinemaLoader
+        variant="fullscreen"
+        active={bootLoading}
+        label={waitingForSession ? 'Opening studio…' : 'Restoring your spot…'}
+      />
+    </>
   );
 }

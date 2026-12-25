@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth';
 import { create } from 'zustand';
 import { auth, googleProvider, isFirebaseConfigured } from '../lib/firebase';
+import { clearLastUiHint, clearScrollCache, syncRouteHash } from '../utils/uiSession';
 import {
   connectGoogleDocs,
   disconnectGoogleDocs,
@@ -259,6 +260,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!auth) return;
     authEpoch++;
     disconnectGoogleDocs();
+    clearLastUiHint();
+    clearScrollCache();
+    syncRouteHash('projects', 'write');
     set({ loading: true, error: null, profileModalOpen: false, googleDriveConnected: false });
     try {
       await signOut(auth);

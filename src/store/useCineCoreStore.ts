@@ -104,7 +104,7 @@ interface CineCoreState {
   syncAllDocsToGoogleDrive: () => Promise<void>;
   pullProjectsFromCloud: (opts?: { background?: boolean }) => Promise<void>;
   hydrateForUser: (uid: string) => Promise<void>;
-  resetForSignOut: () => void;
+  resetForSignOut: (opts?: { explicit?: boolean }) => void;
   historyPast: CineCoreProject[];
   historyFuture: CineCoreProject[];
   toast: { id: string; message: string; tone?: 'info' | 'success' | 'warn' } | null;
@@ -920,17 +920,22 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
       }
     },
 
-    resetForSignOut: () => {
+    resetForSignOut: (opts) => {
       syncEpoch++;
       clearPendingTimers();
-      clearLastUiHint();
-      clearScrollCache();
-      syncRouteHash('projects', 'write');
+      if (opts?.explicit) {
+        clearLastUiHint();
+        clearScrollCache();
+        syncRouteHash('projects', 'write');
+      }
       const blank = createBlankProject('UNTITLED PROJECT', { starterMode: 'blank' });
+      const hashRoute = parseRouteHash();
+      const bootHint = loadLastUiHint();
       set({
         activeOwnerUid: null,
-        activePage: 'projects',
-        activeHubWorkspace: 'write',
+        hydrated: false,
+        activePage: opts?.explicit ? 'projects' : hashRoute.page || bootHint?.activePage || 'projects',
+        activeHubWorkspace: opts?.explicit ? 'write' : hashRoute.hub || bootHint?.activeHubWorkspace || 'write',
         projects: [blank],
         activeProjectId: blank.id,
         selectedSceneId: blank.scenes[0]?.id || null,
@@ -939,7 +944,7 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
         activeBlockId: null,
         commandPaletteOpen: false,
         dictationOpen: false,
-        focusMode: false,
+        focusMode: opts?.explicit ? false : bootHint?.focusMode ?? false,
         historyPast: [],
         historyFuture: [],
         cloudSyncStatus: 'idle',
@@ -953,7 +958,9 @@ export const useCineCoreStore = create<CineCoreState>((set, get) => {
       const palette = prefs?.palette || 'sunset';
       document.documentElement.setAttribute('data-theme', theme);
       document.documentElement.setAttribute('data-palette', palette);
-      set({ hydrated: true, theme, palette, saveStatus: 'saved' });
+      // Do NOT set hydrated: true here — wait for hydrateForUser() to finish loading
+      // the user's exact cached workspace so the target page renders on the very first frame.
+      set({ theme, palette, saveStatus: 'saved' });
     },
 
     setTheme: (theme) => {

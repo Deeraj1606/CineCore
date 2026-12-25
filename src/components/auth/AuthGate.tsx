@@ -10,7 +10,6 @@ import {
 import { isFirebaseConfigured } from '../../lib/firebase';
 import { useAuthStore } from '../../store/useAuthStore';
 import { Button, Input } from '../common/ui';
-import { CinemaLoader } from '../common/CinemaLoader';
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const {
@@ -32,8 +31,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // Signed in — enter CineCore studio.
   if (user) return <>{children}</>;
 
-  // While restoring the session on refresh, show the cinema camera viewfinder instead of flashing sign-in.
-  if (!initialized) return <CinemaLoader variant="fullscreen" label="Opening studio…" />;
+  // While restoring the session on refresh, the unified fullscreen viewfinder in App.tsx handles loading seamlessly.
+  if (!initialized) return null;
 
   return (
     <div className="min-h-screen w-screen cinema-canvas-bg flex items-center justify-center p-5 relative overflow-hidden">

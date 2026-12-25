@@ -828,10 +828,34 @@
   }
 }
 
-/* ---------- Cinema Camera Recording Loader ---------- */
+/* ---------- Full-Viewport Boxless Cinema Camera Viewfinder Loader ---------- */
+.cinema-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity;
+}
+
+.cinema-loader-overlay.is-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cinema-loader-overlay.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
 @keyframes cinemaRecBlink {
-  0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 10px rgba(255, 69, 58, 0.85); }
-  50% { opacity: 0.35; transform: scale(0.88); box-shadow: 0 0 2px rgba(255, 69, 58, 0.25); }
+  0%, 100% { opacity: 1; box-shadow: 0 0 12px rgba(255, 69, 58, 0.85); }
+  50% { opacity: 0.32; box-shadow: 0 0 2px rgba(255, 69, 58, 0.2); }
 }
 
 @keyframes cinemaReelSpin {
@@ -840,8 +864,8 @@
 }
 
 @keyframes cinemaGatePulse {
-  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent-primary) 45%, transparent)); }
-  50% { transform: scale(1.06); filter: drop-shadow(0 0 18px color-mix(in srgb, var(--accent-amber) 62%, transparent)); }
+  0%, 100% { opacity: 0.96; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent-primary) 42%, transparent)); }
+  50% { opacity: 1; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--accent-amber) 58%, transparent)); }
 }
 
 @keyframes cinemaFilmstripGlide {
@@ -854,12 +878,12 @@
 }
 
 .cinema-reel-spin {
-  animation: cinemaReelSpin 2.6s linear infinite;
+  animation: cinemaReelSpin 2.4s linear infinite;
   will-change: transform;
 }
 
 .cinema-gate-pulse {
-  animation: cinemaGatePulse 1.8s ease-in-out infinite;
+  animation: cinemaGatePulse 1.9s ease-in-out infinite;
 }
 
 .cinema-filmstrip-track {
@@ -879,23 +903,57 @@
   background-size: 48px 100%, 100% 100%;
   background-blend-mode: screen;
   opacity: 0.9;
-  animation: cinemaFilmstripGlide 0.68s linear infinite;
+  animation: cinemaFilmstripGlide 0.65s linear infinite;
   will-change: transform;
 }
 
-.cinema-vf-corner {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  border-color: color-mix(in srgb, var(--ink-primary) 45%, var(--accent-amber));
+.cinema-edge-bracket {
+  position: fixed;
+  width: 28px;
+  height: 28px;
+  border-color: color-mix(in srgb, var(--ink-primary) 26%, var(--accent-amber));
   border-style: solid;
   pointer-events: none;
+  z-index: 2;
 }
 
-.cinema-vf-tl { top: 12px; left: 12px; border-width: 2px 0 0 2px; border-top-left-radius: 5px; }
-.cinema-vf-tr { top: 12px; right: 12px; border-width: 2px 2px 0 0; border-top-right-radius: 5px; }
-.cinema-vf-bl { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; border-bottom-left-radius: 5px; }
-.cinema-vf-br { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; border-bottom-right-radius: 5px; }
+.cinema-edge-tl { top: 24px; left: 24px; border-width: 1.5px 0 0 1.5px; border-top-left-radius: 6px; }
+.cinema-edge-tr { top: 24px; right: 24px; border-width: 1.5px 1.5px 0 0; border-top-right-radius: 6px; }
+.cinema-edge-bl { bottom: 24px; left: 24px; border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 6px; }
+.cinema-edge-br { bottom: 24px; right: 24px; border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 6px; }
+
+.cinema-hud-top {
+  position: fixed;
+  top: 32px;
+  left: 64px;
+  right: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cinema-hud-bottom {
+  position: fixed;
+  bottom: 30px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@media (max-width: 640px) {
+  .cinema-edge-tl { top: 14px; left: 14px; }
+  .cinema-edge-tr { top: 14px; right: 14px; }
+  .cinema-edge-bl { bottom: 14px; left: 14px; }
+  .cinema-edge-br { bottom: 14px; right: 14px; }
+  .cinema-hud-top { top: 22px; left: 50px; right: 50px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .cinema-rec-dot,
@@ -903,5 +961,8 @@
   .cinema-gate-pulse,
   .cinema-filmstrip-track {
     animation: none !important;
+  }
+  .cinema-loader-overlay {
+    transition-duration: 0.01ms !important;
   }
 }
